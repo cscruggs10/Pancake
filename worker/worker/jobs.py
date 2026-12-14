@@ -195,7 +195,7 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
                 hint_t=hint,
             )
             result = {"clipId": clip["id"], **found}
-            if found["status"] == "ready":
+            if found["status"] in ("ready", "suggested") and found.get("startSec") is not None and found.get("endSec") is not None:
                 raw = tmp / f"{clip['id']}.mp4"
                 thumb = tmp / f"{clip['id']}.jpg"
                 cut_clip(str(src), str(raw), found["startSec"], found["endSec"])

@@ -20,7 +20,8 @@ export default async function ProfilePage() {
         ))}
         <a className="btn btn-primary btn-block" href="/app/players/new">Add a player</a>
       </section>
-      <a className="btn btn-ghost btn-block" href="/app/family">Family invite</a>
+      <a className="btn btn-ghost btn-block" href="/app/help">How to log</a>
+      <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href="/app/family">Family invite</a>
       <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href="/app/socials">Social accounts</a>
       <form action="/api/auth/logout" method="post" style={{ marginTop: 16 }}>
         <button className="btn btn-danger btn-block" type="submit">Log out</button>

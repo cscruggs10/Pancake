@@ -66,8 +66,10 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}
       {message ? <p className="note">{message}</p> : null}
       {clip.rawUrl ? <video key={clip.rawUrl} src={clip.rawUrl} controls playsInline style={{ width: "100%", borderRadius: 16 }} /> : null}
-      {clip.stage === "suggested" ? (
-        <button className="btn btn-court btn-block" type="button" onClick={() => act("accept")}>Use {clip.matchedFor}–{clip.matchedAgainst}</button>
+      {clip.stage === "suggested" || clip.status === "suggested" ? (
+        <button className="btn btn-court btn-block" type="button" onClick={() => act("accept")}>
+          {clip.matchKind === "previous" ? `Yes, use ${clip.matchedFor}–${clip.matchedAgainst}` : `Use ${clip.matchedFor}–${clip.matchedAgainst}`}
+        </button>
       ) : (
         <section className="card">
           <h2>Nudge</h2>

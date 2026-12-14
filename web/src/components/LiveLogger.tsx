@@ -30,7 +30,9 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
   const [action, setAction] = useState("kill");
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [askWinner, setAskWinner] = useState(false);
   const newest = useMemo(() => [...plays].sort((a, b) => b.wallClock.localeCompare(a.wallClock)), [plays]);
+  const scoreKey = `pancake-serve-${game.id}`;
 
   async function flush(pending: PlayInput[]) {
     const response = await fetch(`/api/games/${game.id}/plays`, {
@@ -48,11 +50,24 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
     localPlays(game.id).then(async (local) => {
       const merged = mergePlays(clips.map(toPlay), local);
       setPlays(merged);
-      const last = [...merged].sort((a, b) => a.wallClock.localeCompare(b.wallClock)).at(-1);
-      if (last) {
-        setSetNumber(last.setNumber);
-        setUs(last.scoreFor);
-        setThem(last.scoreAgainst);
+      const saved = window.localStorage.getItem(scoreKey);
+      let restored = false;
+      if (saved) {
+        try {
+          const board = JSON.parse(saved) as { setNumber: number; us: number; them: number };
+          setSetNumber(board.setNumber);
+          setUs(board.us);
+          setThem(board.them);
+          restored = true;
+        } catch { restored = false; }
+      }
+      if (!restored) {
+        const last = [...merged].sort((a, b) => a.wallClock.localeCompare(b.wallClock)).at(-1);
+        if (last) {
+          setSetNumber(last.setNumber);
+          setUs(last.scoreFor);
+          setThem(last.scoreAgainst);
+        }
       }
       const pending = local.filter((row) => row.pending || row.deleted);
       if (pending.length) {
@@ -66,7 +81,11 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
     return () => window.removeEventListener("online", onOnline);
   }, [game.id]);
 
-  async function logIt() {
+  function rememberBoard(set: number, our: number, their: number) {
+    window.localStorage.setItem(scoreKey, JSON.stringify({ setNumber: set, us: our, them: their }));
+  }
+
+  async function logPlay(nextAction: string) {
     const now = new Date().toISOString();
     const clientId = editing || crypto.randomUUID();
     const existing = plays.find((row) => row.clientId === clientId);
@@ -76,7 +95,7 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
       setNumber,
       scoreFor: us,
       scoreAgainst: them,
-      actionLabel: action,
+      actionLabel: nextAction,
       note: note.trim() || null,
       wallClock: existing?.wallClock || now,
       updatedAt: now,
@@ -86,8 +105,19 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
     await saveLocal(play);
     setEditing(null);
     setNote("");
+    setAction(nextAction);
+    if (!existing) setAskWinner(true);
     if (navigator.vibrate) navigator.vibrate(12);
     try { await flush([play]); } catch { setOffline(true); }
+  }
+
+  function award(side: "us" | "them") {
+    const our = side === "us" ? us + 1 : us;
+    const their = side === "them" ? them + 1 : them;
+    setUs(our);
+    setThem(their);
+    rememberBoard(setNumber, our, their);
+    setAskWinner(false);
   }
 
   async function remove(clientId: string) {
@@ -101,45 +131,56 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
 
   return (
     <main className="page">
-      <p className="eyebrow">{game.playerName}</p>
+      <p className="eyebrow" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span>{game.playerName}</span>
+        <a href="/app/help" aria-label="How to log">?</a>
+      </p>
       <h1>{game.teamName || "Us"} vs {game.opponent || "Them"}</h1>
       {offline ? <p className="banner">Saved on this phone. Pancake will sync when you're back online.</p> : null}
       <section className="card" aria-label="Log a play">
         {editing ? <p className="banner">Editing this play</p> : null}
         <div className="chips" aria-label="Set">
           {[1, 2, 3, 4, 5].map((set) => (
-            <button key={set} type="button" className={setNumber === set ? "set-pill on" : "set-pill"} onClick={() => setSetNumber(set)}>{set}</button>
+            <button key={set} type="button" className={setNumber === set ? "set-pill on" : "set-pill"} onClick={() => { setSetNumber(set); rememberBoard(set, us, them); }}>{set}</button>
           ))}
         </div>
-        <div className="score-grid" style={{ marginTop: 10 }}>
+        <p className="note" style={{ marginTop: 10 }}>Score at the serve</p>
+        <div className="score-grid">
           <div className="score-side">
             <strong>Us</strong>
             <div className="stepper">
-              <button type="button" aria-label="Us minus one" onClick={() => setUs((value) => Math.max(0, value - 1))}>−1</button>
+              <button type="button" aria-label="Us minus one" onClick={() => setUs((value) => { const next = Math.max(0, value - 1); rememberBoard(setNumber, next, them); return next; })}>−1</button>
               <span className="score-readout">{us}</span>
-              <button type="button" aria-label="Us plus one" onClick={() => setUs((value) => value + 1)}>+1</button>
+              <button type="button" aria-label="Us plus one" onClick={() => setUs((value) => { const next = value + 1; rememberBoard(setNumber, next, them); return next; })}>+1</button>
             </div>
           </div>
           <div className="score-side">
             <strong>Them</strong>
             <div className="stepper">
-              <button type="button" aria-label="Them minus one" onClick={() => setThem((value) => Math.max(0, value - 1))}>−1</button>
+              <button type="button" aria-label="Them minus one" onClick={() => setThem((value) => { const next = Math.max(0, value - 1); rememberBoard(setNumber, us, next); return next; })}>−1</button>
               <span className="score-readout">{them}</span>
-              <button type="button" aria-label="Them plus one" onClick={() => setThem((value) => value + 1)}>+1</button>
+              <button type="button" aria-label="Them plus one" onClick={() => setThem((value) => { const next = value + 1; rememberBoard(setNumber, us, next); return next; })}>+1</button>
             </div>
           </div>
         </div>
         <div className="chips" style={{ marginTop: 10 }}>
           {ACTIONS.map((item) => (
-            <button key={item.id} type="button" className={action === item.id ? "chip on" : "chip"} onClick={() => setAction(item.id)}>{item.label}</button>
+            <button key={item.id} type="button" className={action === item.id && editing ? "chip on" : "chip"} onClick={() => { if (editing) setAction(item.id); else void logPlay(item.id); }}>{item.label}</button>
           ))}
         </div>
         <label className="field"><span>Note, optional</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} /></label>
-        <button className="btn btn-court btn-block" type="button" onClick={logIt}>Log it</button>
+        {editing ? <button className="btn btn-court btn-block" type="button" onClick={() => logPlay(action)}>Save play</button> : null}
+        {askWinner ? (
+          <div className="who-won">
+            <p><b>Who won the point?</b> <button className="text-btn" type="button" onClick={() => setAskWinner(false)}>Skip</button></p>
+            <button className="btn btn-court" type="button" onClick={() => award("us")}>Us +1</button>
+            <button className="btn btn-court" type="button" onClick={() => award("them")}>Them +1</button>
+          </div>
+        ) : null}
       </section>
       <section className="card">
         <h2>Logged plays</h2>
-        {newest.length === 0 ? <p className="note">Nothing yet. After a point, tap +1 and Log it.</p> : null}
+        {newest.length === 0 ? <p className="note">Nothing yet. Watch the rally, tap the skill, then tap who won.</p> : null}
         {newest.map((play) => (
           <div className="play-row" key={play.clientId}>
             <span className="jersey">{play.setNumber}</span>

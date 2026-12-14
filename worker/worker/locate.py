@@ -6,7 +6,7 @@ someone marks one play on the video so the rest can be placed relative to it.
 from __future__ import annotations
 
 from worker.scoreboard import Reading
-from worker.timing import window_around_action, window_around_score
+from worker.timing import SCOREBOARD_LAG, window_around_action, window_around_score
 
 
 def _side_scores(reading: Reading, team_side: str) -> tuple[int, int]:
@@ -23,6 +23,39 @@ def _pick(rows: list[Reading], hint_t: float | None) -> Reading:
 
 def _fmt(us: int, them: int) -> str:
     return f"{us}–{them}"
+
+
+# A serve-to-whistle rally is longer than a scoreboard flicker.
+MIN_RALLY = 2.5
+
+
+def _rally_end(start: float, us: int, them: int, in_set: list[Reading], team_side: str, duration: float) -> float:
+    for row in sorted(in_set, key=lambda item: item.t):
+        if row.t <= start + 0.2:
+            continue
+        if _side_scores(row, team_side) != (us, them):
+            return min(duration, row.t)
+    same = [row.t for row in in_set if row.t >= start and _side_scores(row, team_side) == (us, them)]
+    return min(duration, (max(same) if same else start) + 1.0)
+
+
+def _pack(us: int, them: int, set_number: int, start: float, end: float, duration: float, status: str, kind: str, note: str) -> dict:
+    end = min(duration, max(start + 0.4, end))
+    action_at = min(end, max(start, end - SCOREBOARD_LAG))
+    return {
+        "status": status,
+        "matchKind": kind,
+        "matchNote": note,
+        "matchedSet": set_number,
+        "matchedFor": us,
+        "matchedAgainst": them,
+        "scoreAt": round(start, 3),
+        "actionAt": round(action_at, 3),
+        "startSec": round(max(0.0, start), 3),
+        "endSec": round(end, 3),
+        "contextStart": round(max(0.0, start - 2.0), 3),
+        "contextEnd": round(min(duration, end + 1.0), 3),
+    }
 
 
 def locate_play(
@@ -42,45 +75,85 @@ def locate_play(
         got_us, got_them = _side_scores(row, team_side)
         return got_us == us and got_them == them and (row.set_number in (None, set_number))
 
-    exact = [row for row in in_set if is_score(row, score_for, score_against)]
-    if exact:
-        chosen = _pick(exact, hint_t if len(exact) > 1 else None)
-        # A unique exact score is the scoreboard's answer. The hint only
-        # breaks ties, it does not override a single clear reading.
-        if len({(row.t) for row in exact}) >= 1:
-            runs = _first_of_runs(exact)
-            chosen = _pick(runs, hint_t if len(runs) > 1 else None)
-        window = window_around_score(chosen.t, duration)
-        return {
-            "status": "ready",
-            "matchKind": "exact",
-            "matchNote": f"Set {set_number}, {_fmt(score_for, score_against)} first shows at {_clock(chosen.t)}.",
-            "matchedSet": set_number,
-            "matchedFor": score_for,
-            "matchedAgainst": score_against,
-            "scoreAt": chosen.t,
-            **window,
-        }
+    def located(us: int, them: int):
+        rows = [row for row in in_set if is_score(row, us, them)]
+        if not rows:
+            return None
+        chosen = _pick(_first_of_runs(rows), hint_t if len(_first_of_runs(rows)) > 1 else None)
+        start = chosen.t
+        end = _rally_end(start, us, them, in_set, team_side, duration)
+        return {"us": us, "them": them, "start": start, "end": end, "plausible": end - start >= MIN_RALLY}
+
+    def previous():
+        options = []
+        if score_for > 0:
+            options.append((score_for - 1, score_against))
+        if score_against > 0:
+            options.append((score_for, score_against - 1))
+        found = [hit for pair in options if (hit := located(*pair))]
+        if not found:
+            return None
+        return max(found, key=lambda hit: hit["start"])
+
+    exact = located(score_for, score_against)
+    if exact and exact["plausible"]:
+        return _pack(
+            score_for,
+            score_against,
+            set_number,
+            exact["start"],
+            exact["end"],
+            duration,
+            "ready",
+            "exact",
+            f"Set {set_number}, {_fmt(score_for, score_against)} is on the board from {_clock(exact['start'])} until {_clock(exact['end'])}.",
+        )
+
+    earlier = previous()
+    if earlier and (exact is None or not exact["plausible"]):
+        return _pack(
+            earlier["us"],
+            earlier["them"],
+            set_number,
+            earlier["start"],
+            earlier["end"],
+            duration,
+            "suggested",
+            "previous",
+            f"Pancake also checked {_fmt(earlier['us'], earlier['them'])}, the point before. Did you mean that?",
+        )
 
     if score_for != score_against:
-        swapped = [row for row in in_set if is_score(row, score_against, score_for)]
+        swapped = located(score_against, score_for)
         if swapped:
-            chosen = _pick(_first_of_runs(swapped), hint_t)
-            window = window_around_score(chosen.t, duration)
-            return {
-                "status": "suggested",
-                "matchKind": "swapped",
-                "matchNote": (
+            return _pack(
+                score_against,
+                score_for,
+                set_number,
+                swapped["start"],
+                swapped["end"],
+                duration,
+                "suggested",
+                "swapped",
+                (
                     f"{_fmt(score_for, score_against)} never shows on the scoreboard. "
                     f"{_fmt(score_against, score_for)} does — the two scores look reversed. "
-                    f"Closest match is set {set_number}, {_fmt(score_against, score_for)} at {_clock(chosen.t)}."
+                    f"Closest match is set {set_number}, {_fmt(score_against, score_for)} at {_clock(swapped['start'])}."
                 ),
-                "matchedSet": set_number,
-                "matchedFor": score_against,
-                "matchedAgainst": score_for,
-                "scoreAt": chosen.t,
-                **window,
-            }
+            )
+
+    if exact:
+        return _pack(
+            score_for,
+            score_against,
+            set_number,
+            exact["start"],
+            exact["end"],
+            duration,
+            "ready",
+            "exact",
+            f"Set {set_number}, {_fmt(score_for, score_against)} only stays up for a moment, from {_clock(exact['start'])}.",
+        )
 
     pool = in_set or usable
     if pool:

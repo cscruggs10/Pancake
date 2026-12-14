@@ -115,7 +115,16 @@ export async function markPosted(user: User, id: string) {
 export async function acceptSuggestion(user: User, id: string) {
   const clip = await ownClip(user, id);
   if (!clip || clip.status !== "suggested" || clip.startSec == null || clip.endSec == null) return null;
-  await prisma.clip.update({ where: { id }, data: { status: "rendering", error: null } });
+  const scoreFor = clip.matchedFor ?? clip.scoreFor;
+  const scoreAgainst = clip.matchedAgainst ?? clip.scoreAgainst;
+  if (clip.rawKey) {
+    await prisma.clip.update({
+      where: { id },
+      data: { status: "ready", stage: "raw", scoreFor, scoreAgainst, matchKind: "exact", matchNote: null, error: null },
+    });
+    return true;
+  }
+  await prisma.clip.update({ where: { id }, data: { status: "rendering", scoreFor, scoreAgainst, error: null } });
   await enqueue({
     type: "render_clip",
     familyId: user.familyId,

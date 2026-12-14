@@ -1,3 +1,5 @@
+import { PancakeBot } from "@/components/PancakeBot";
+import { Tutorial } from "@/components/Tutorial";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
@@ -12,11 +14,12 @@ export default async function GamesPage() {
   });
   return (
     <main className="page">
+      <Tutorial mode="gate" />
       <h1>Games</h1>
       <p className="sub">Start the game before the video exists. Log points while you watch.</p>
       <a className="btn btn-court btn-block" href="/app/games/new">Create game</a>
       <section className="card">
-        {games.length === 0 ? <p className="note">No games yet. Create one and log the first point.</p> : null}
+        {games.length === 0 ? <><PancakeBot mood="idle" /><p className="note">No games yet. Create one and log the first point.</p></> : null}
         {games.map((game) => (
           <a className="row-link" key={game.id} href={`/app/games/${game.id}`}>
             <span>

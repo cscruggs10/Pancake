@@ -17,14 +17,14 @@ def samples():
     return rows
 
 
-def test_exact_window_is_tight():
+def test_exact_window_is_the_rally():
     found = locate_play(samples(), set_number=1, score_for=5, score_against=3, team_side="left", duration=24)
     assert found["status"] == "ready"
     assert found["matchKind"] == "exact"
     assert found["scoreAt"] == 6
-    assert found["actionAt"] == 6 - SCOREBOARD_LAG
-    assert found["startSec"] == 6 - SCOREBOARD_LAG - PRE_ACTION
-    assert found["endSec"] == 6 + 1
+    assert found["startSec"] == 6
+    assert found["endSec"] == 12
+    assert found["actionAt"] == 12 - SCOREBOARD_LAG
 
 
 def test_swapped_is_suggested_in_plain_language():
@@ -79,3 +79,26 @@ def test_window_stays_inside_the_video():
 
 def test_suggestions_are_empty_in_v1():
     assert suggest("game") == []
+
+
+def test_short_rally_falls_back_to_the_point_before():
+    rows = []
+    for t, left, right in [(0, 12, 12), (4, 12, 12), (8, 12, 12), (10, 13, 12), (10.4, 13, 13)]:
+        rows.append(Reading(float(t), 1, left, right, f"{left} {right}"))
+    found = locate_play(rows, set_number=1, score_for=13, score_against=12, team_side="left", duration=20)
+    assert found["status"] == "suggested"
+    assert found["matchKind"] == "previous"
+    assert found["matchedFor"] == 12
+    assert found["matchedAgainst"] == 12
+    assert found["startSec"] == 0
+    assert found["endSec"] == 10
+    assert "also checked" in found["matchNote"]
+    assert "12–12" in found["matchNote"]
+    assert "point before" in found["matchNote"]
+
+
+def test_missing_score_falls_back_to_the_previous_rally():
+    found = locate_play(samples(), set_number=1, score_for=6, score_against=3, team_side="left", duration=24)
+    assert found["matchKind"] == "previous"
+    assert (found["matchedFor"], found["matchedAgainst"]) == (5, 3)
+    assert "point before" in found["matchNote"]
