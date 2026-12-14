@@ -23,7 +23,7 @@ model User {
   id             String          @id @default(cuid())
   email          String          @unique
   name           String
-  passwordHash   String
+  passwordHash   String?
   familyId       String
   family         Family          @relation(fields: [familyId], references: [id])
   role           String          @default("member")
@@ -265,4 +265,22 @@ model SupportMessage {
 
   @@index([threadId, createdAt])
   @@index([familyId])
+}
+
+model LoginCode {
+  id          String    @id @default(cuid())
+  email       String
+  codeHash    String
+  purpose     String
+  name        String?
+  familyName  String?
+  inviteCode  String?
+  expiresAt   DateTime
+  usedAt      DateTime?
+  attempts    Int       @default(0)
+  ip          String?
+  createdAt   DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
 }

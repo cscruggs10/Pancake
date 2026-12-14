@@ -16,6 +16,21 @@ from worker.synthetic import make_test_video  # noqa: E402
 BASE = "http://localhost:3000"
 
 
+def sign_in(session: requests.Session, email: str, name: str, family: str = "") -> None:
+    sent = session.post(f"{BASE}/api/auth/code", json={"email": email, "purpose": "signup"}, timeout=30)
+    sent.raise_for_status()
+    code = sent.json().get("devCode")
+    if not code:
+        raise SystemExit("No devCode. Run the server without RESEND_API_KEY so local sign-in can read the code.")
+    verified = session.post(f"{BASE}/api/auth/verify", json={"email": email, "code": code}, timeout=30)
+    verified.raise_for_status()
+    named = session.post(f"{BASE}/api/account/name", json={"name": name}, timeout=30)
+    named.raise_for_status()
+    if family:
+        renamed = session.patch(f"{BASE}/api/family", json={"name": family}, timeout=30)
+        renamed.raise_for_status()
+
+
 def main() -> None:
     folder = Path(tempfile.mkdtemp(prefix="pancake-e2e-"))
     video = folder / "game.mp4"
@@ -24,14 +39,7 @@ def main() -> None:
 
     session = requests.Session()
     email = "alex.parent@example.com"
-    signup = session.post(
-        f"{BASE}/api/auth/signup",
-        json={"name": "Alex Parent", "email": email, "password": "pancake-test", "familyName": "Alex family"},
-        timeout=30,
-    )
-    if signup.status_code == 409:
-        signup = session.post(f"{BASE}/api/auth/login", json={"email": email, "password": "pancake-test"}, timeout=30)
-    signup.raise_for_status()
+    sign_in(session, email, "Alex Parent", "Alex family")
 
     player = session.post(
         f"{BASE}/api/players",
@@ -151,13 +159,7 @@ def main() -> None:
     print("vertical", vert_meta)
 
     other = requests.Session()
-    other_signup = other.post(
-        f"{BASE}/api/auth/signup",
-        json={"name": "Other Parent", "email": "other.parent@example.com", "password": "pancake-test"},
-        timeout=30,
-    )
-    if other_signup.status_code == 409:
-        other.post(f"{BASE}/api/auth/login", json={"email": "other.parent@example.com", "password": "pancake-test"}, timeout=30)
+    sign_in(other, "other.parent@example.com", "Other Parent")
     hidden = other.get(f"{BASE}/api/games/{game_id}", timeout=30)
     assert hidden.status_code == 404, hidden.status_code
     print("family isolation ok")

@@ -1,11 +1,15 @@
 import { requireUser } from "@/lib/auth";
+import { FamilySettings } from "@/components/FamilySettings";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
   const user = await requireUser();
-  const players = await prisma.player.findMany({ where: { familyId: user.familyId }, orderBy: { name: "asc" } });
+  const [players, family] = await Promise.all([
+    prisma.player.findMany({ where: { familyId: user.familyId }, orderBy: { name: "asc" } }),
+    prisma.family.findUnique({ where: { id: user.familyId } }),
+  ]);
   return (
     <main className="page">
       <h1>Profile</h1>
@@ -20,8 +24,8 @@ export default async function ProfilePage() {
         ))}
         <a className="btn btn-primary btn-block" href="/app/players/new">Add a player</a>
       </section>
-      <a className="btn btn-ghost btn-block" href="/app/help">How to log</a>
-      <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href="/app/family">Family invite</a>
+      <FamilySettings familyName={family?.name || ""} />
+      <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href="/app/help">How to log</a>
       <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href="/app/socials">Social accounts</a>
       <form action="/api/auth/logout" method="post" style={{ marginTop: 16 }}>
         <button className="btn btn-danger btn-block" type="submit">Log out</button>
