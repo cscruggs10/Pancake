@@ -91,7 +91,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return json({ ok: true });
   }
   if (action === "vertical") {
-    const output = await queueVertical(user, id, Array.isArray(body.keyframes) ? body.keyframes : [], Boolean(body.upscale));
+    let output;
+    try {
+      output = await queueVertical(user, id, Array.isArray(body.keyframes) ? body.keyframes : [], Boolean(body.upscale));
+    } catch (error) {
+      const status = (error as { status?: number }).status || 400;
+      return fail(error instanceof Error ? error.message : "Could not queue that render.", status);
+    }
     if (!output) return fail("Approve the raw clip before making a vertical.", 400);
     return json({ outputId: output.id });
   }

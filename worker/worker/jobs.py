@@ -1,6 +1,7 @@
 """Run one claimed job. Temp files stay on the worker machine."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -245,7 +246,7 @@ def _vertical(api: Api, job: dict) -> None:
         src = tmp / "original.mp4"
         api.download(job["videoUrl"], str(src))
         dest = tmp / "vertical.mp4"
-        upscale = bool(payload.get("upscale"))
+        upscale = bool(payload.get("upscale")) and os.environ.get("UPSCALE_ENABLED") == "true"
 
         def progress(done, total):
             pct = 5 + int(90 * done / max(1, total))

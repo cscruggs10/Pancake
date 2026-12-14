@@ -8,6 +8,8 @@ web/.env
 web/.env.local
 data/
 storage/
+media/
+uploads/
 models/
 *.mp4
 *.mov

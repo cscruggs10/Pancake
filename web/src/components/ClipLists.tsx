@@ -54,6 +54,7 @@ export function ApprovedActions({ clip }: { clip: ClipDTO }) {
       <h1>Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst}</h1>
       <p className="sub">{actionLabel(clip.actionLabel)} · {STAGE_LABEL[clip.stage] || clip.stage}</p>
       {clip.editUrl || clip.rawUrl ? <video src={clip.editUrl || clip.rawUrl || ""} controls playsInline style={{ width: "100%", borderRadius: 16 }} /> : null}
+      <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
       <a className="btn btn-court btn-block" href={`/app/post?clip=${clip.id}&version=raw`}>Post raw</a>
       <a className="btn btn-primary btn-block" style={{ marginTop: 8 }} href={`/app/clips/${clip.id}/edit`}>Edit</a>
     </main>

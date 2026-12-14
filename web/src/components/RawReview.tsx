@@ -61,6 +61,7 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
   return (
     <main className="page">
       <a href="/app/clips">Raw clips</a>
+      <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
       <h1>Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst}</h1>
       <p className="sub">{actionLabel(clip.actionLabel)} · {clip.stage === "suggested" ? "Check the score" : "Raw"}</p>
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}

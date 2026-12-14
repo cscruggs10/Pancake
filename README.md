@@ -8,14 +8,60 @@ The name is the one-hand floor dig. The app is private: each family sees only it
 
 1. Sign up with email, or join a family with an invite code.
 2. Save a player: name, jersey, uniform color, position, and profile links.
-3. Start a game before the video exists. During the match, keep the set selected, tap +1 for us or them, pick an action (kill, block, dig, serve, ace, set, other), and save. Plays record the phone's time. Edit and remove are on every row. If the gym wifi drops, plays stay on the phone and sync later.
+3. Start a game before the video exists. The scoreboard is the score at the serve. Tap the skill (kill, block, dig, ace) and that play is saved at the current score. Then tap who won the point so the board moves for the next rally. If the gym wifi drops, plays stay on the phone and sync later.
 4. After the game, paste a YouTube link or upload a file and tap **Make my clips**. Status moves through Submitted, Retrieving video, Preparing, Ready, or Failed with the real error.
 5. The worker finds the moment that score first appears on the scoreboard. The rally is the play just before the score flips: about 1.5 seconds before the swing and 1 second after the new score. If that exact score never shows, Pancake says so and offers the closest match (including a reversed score, such as 16–18 read as 18–16). You confirm before that clip is cut.
 6. Nudge the start and end, then approve or reject. Remove is on every request.
-7. From an approved clip, render a 9:16 1080×1920 vertical (about an 810px-wide crop you can drag, over a lightened blur, with one score strip on a solid bottom band). HD upscale is optional and slow. Download the 16:9 mp4, or a .mov when Google Drive will not preview mp4.
+7. From an approved clip, render a 9:16 1080×1920 vertical. Raw review clips are normal fast cuts and are never upscaled. HD upscale runs only after approval, and only when `UPSCALE_ENABLED=true` and the family's plan is `plus`, `premium`, or `hd`. Download the 16:9 mp4, or a .mov when Google Drive will not preview mp4.
 8. Pick which socials an approved video is for. Nothing posts until you tap Post. Passwords are never stored.
 
-Automatic player tracking is not in v1. It was tried and found 1 of 5 plays. `worker/worker/suggested_plays.py` is the empty hook for later suggestions. The MIT film room at [ishan0102/volleyball](https://github.com/ishan0102/volleyball) is the reference for that future work, not the v1 path. v1 reuses the scoreboard OCR and the vertical FFmpeg/Real-ESRGAN renders that already worked on a real game.
+Automatic player tracking is not in v1. `worker/worker/suggested_plays.py` is an empty hook. The film room at [ishan0102/volleyball](https://github.com/ishan0102/volleyball) is MIT-licensed and is only a reference for that later work. No code from that repository is copied into Pancake.
+
+## Chat with Pancake
+
+Every signed-in screen has a Pancake bubble. A clip page also has **Get help**, which attaches that clip. Messages are stored per family in `support_threads` and `support_messages`. One family cannot read another's thread.
+
+If `SUPPORT_WEBHOOK_URL` and `SUPPORT_WEBHOOK_SECRET` are set, each user message is POSTed as JSON. The header `X-Pancake-Signature` is the hex HMAC-SHA256 of the raw body, using `SUPPORT_WEBHOOK_SECRET`. Pancake retries three times (immediately, then after 0.4s and 1.2s). If the URL is empty, the message is only stored.
+
+The body looks like this:
+
+```json
+{
+  "thread_id": "…",
+  "message": { "id": "…", "body": "the end is cut off", "created_at": "…", "sender": "user" },
+  "user": { "id": "…", "name": "Alex" },
+  "context": {
+    "game": { "id": "…", "teamName": "…", "opponent": "…", "gameDate": "…", "sourceUrl": "…", "status": "ready", "error": null },
+    "play": { "id": "…", "setNumber": 1, "scoreFor": 12, "scoreAgainst": 12, "actionLabel": "kill", "wallClock": "…", "note": null },
+    "clip": { "id": "…", "status": "ready", "stage": "raw", "startOffset": -5, "endOffset": 0, "startSec": 12, "endSec": 20, "error": null, "matchNote": null },
+    "recentJobErrors": [{ "id": "…", "type": "render_clip", "error": "…", "createdAt": "…" }]
+  }
+}
+```
+
+Reply as Pancake with `Authorization: Bearer $SUPPORT_AGENT_TOKEN`:
+
+```sh
+curl -X POST "$MEDIA_BASE_URL/api/support/threads/THREAD_ID/reply" \
+  -H "authorization: Bearer $SUPPORT_AGENT_TOKEN" \
+  -H "content-type: application/json" \
+  -d '{"body":"I nudged the end out by 5 seconds."}'
+```
+
+Read the thread and its expanded context:
+
+```sh
+curl "$MEDIA_BASE_URL/api/support/threads/THREAD_ID" \
+  -H "authorization: Bearer $SUPPORT_AGENT_TOKEN"
+```
+
+Operator actions use the same token on `POST /api/support/actions`:
+
+- `{"action":"rerun_clip","clipId":"…","startOffset":-10,"endOffset":5}` re-cuts that clip. Add `scoreFor`, `scoreAgainst`, or `setNumber` to search again.
+- `{"action":"mark_not_found","clipId":"…"}` marks the play not found and cancels its queued jobs.
+- `{"action":"requeue_game","gameId":"…"}` runs the game through processing again.
+
+If nobody replies within 2 minutes, the thread gets: "Got it, Pancake is on it. You'll see a reply here."
 
 ## Layout
 
@@ -69,7 +115,7 @@ Unit tests use a drawn scoreboard, not real game film.
 
 ```sh
 PYTHONPATH=worker python -m pytest tests -q
-cd web && npx tsx --test src/lib/play-merge.test.ts
+cd web && npx tsx --test src/lib/play-merge.test.ts src/lib/nudge.test.ts src/lib/support.test.ts
 ```
 
 With the app and Postgres running:
@@ -95,6 +141,10 @@ That signs up, logs three plays, uploads a synthetic 1080p video, drains the wor
 | `MEDIA_BASE_URL` | Public https URL of the web app, no trailing slash |
 | `MEDIA_URL_TTL` | Seconds a playback link lasts. `1200` is a good start |
 | `WORKER_TOKEN` | Long random string. The same value goes on the worker machine |
+| `UPSCALE_ENABLED` | `true` only when HD upscale should run. Also requires family plan `plus`, `premium`, or `hd`, and an approved clip |
+| `SUPPORT_WEBHOOK_URL` | Where user help messages are POSTed. Empty means store only |
+| `SUPPORT_WEBHOOK_SECRET` | HMAC secret for `X-Pancake-Signature` |
+| `SUPPORT_AGENT_TOKEN` | Bearer token for Pancake's replies and operator actions |
 | `STORAGE_DRIVER` | `s3` |
 | `S3_ENDPOINT` | R2: `https://<accountid>.r2.cloudflarestorage.com` |
 | `S3_BUCKET` | Bucket name |

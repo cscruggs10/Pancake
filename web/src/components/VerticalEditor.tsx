@@ -11,7 +11,7 @@ function presetX(preset: string, width: number, crop: number) {
   return width / 2;
 }
 
-export default function VerticalEditor({ clip, videoWidth }: { clip: ClipDTO; videoWidth: number }) {
+export default function VerticalEditor({ clip, videoWidth, upscaleEnabled = false }: { clip: ClipDTO; videoWidth: number; upscaleEnabled?: boolean }) {
   const width = videoWidth || 1920;
   const crop = Math.round(810 * (width / 1920));
   const start = clip.startSec ?? 0;
@@ -81,10 +81,14 @@ export default function VerticalEditor({ clip, videoWidth }: { clip: ClipDTO; vi
       </label>
       {message ? <p className="banner">{message}</p> : null}
       <button className="btn btn-primary btn-block" type="button" onClick={() => render(false)}>Render vertical</button>
-      <label className="field">
-        <span><input type="checkbox" checked={upscale} onChange={(event) => setUpscale(event.target.checked)} /> HD upscale with the local Real-ESRGAN model</span>
-      </label>
-      <button className="btn btn-ghost btn-block" type="button" disabled={!upscale} onClick={() => render(true)}>Queue HD upscale</button>
+      {upscaleEnabled ? (
+        <>
+          <label className="field">
+            <span><input type="checkbox" checked={upscale} onChange={(event) => setUpscale(event.target.checked)} /> HD upscale with the local Real-ESRGAN model</span>
+          </label>
+          <button className="btn btn-ghost btn-block" type="button" disabled={!upscale} onClick={() => render(true)}>Queue HD upscale</button>
+        </>
+      ) : <p className="note">HD upscale runs only after you approve a clip, and only on a plan that includes it.</p>}
       {outputs.map((output) => (
         <p key={output.id} className="note">{output.kind} · {output.status} {output.progress ? `${output.progress}%` : ""} {output.error || ""} {output.url ? <a href={output.url}>Download</a> : null}</p>
       ))}

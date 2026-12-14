@@ -1,4 +1,5 @@
 import { AppTabs } from "@/components/AppTabs";
+import { SupportChat } from "@/components/SupportChat";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <a className="wordmark" href="/app">PANCAKE</a>
       </header>
       {children}
+      <SupportChat />
       <AppTabs />
     </div>
   );

@@ -8,13 +8,15 @@ datasource db {
 }
 
 model Family {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
-  users     User[]
-  players   Player[]
-  games     Game[]
-  invites   Invite[]
+  id              String          @id @default(cuid())
+  name            String
+  plan            String          @default("free")
+  createdAt       DateTime        @default(now())
+  users           User[]
+  players         Player[]
+  games           Game[]
+  invites         Invite[]
+  supportThreads  SupportThread[]
 }
 
 model User {
@@ -27,6 +29,7 @@ model User {
   role           String          @default("member")
   createdAt      DateTime        @default(now())
   socialAccounts SocialAccount[]
+  supportThreads SupportThread[]
 }
 
 model Invite {
@@ -229,4 +232,37 @@ model Job {
   updatedAt  DateTime  @updatedAt
 
   @@index([status, createdAt])
+}
+
+model SupportThread {
+  id        String           @id @default(cuid())
+  familyId  String
+  family    Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String           @default("open")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  messages  SupportMessage[]
+
+  @@index([familyId, updatedAt])
+  @@index([userId])
+}
+
+model SupportMessage {
+  id          String        @id @default(cuid())
+  threadId    String
+  thread      SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  familyId    String
+  sender      String
+  body        String
+  gameId      String?
+  playId      String?
+  clipId      String?
+  readByUser  Boolean       @default(false)
+  readByAgent Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+
+  @@index([threadId, createdAt])
+  @@index([familyId])
 }

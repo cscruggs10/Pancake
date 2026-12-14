@@ -1,6 +1,7 @@
 import { readFile } from "fs/promises";
 import type { User } from "@prisma/client";
 import { providerEnabled, PROVIDERS, windowFromOffsets, type ProviderId } from "./constants";
+import { upscaleAllowed } from "./upscale";
 import { prisma } from "./db";
 import { enqueue } from "./jobs";
 import { postToProvider, uploadYouTubeShort } from "./posting";
@@ -150,6 +151,14 @@ export async function queueVertical(
 ) {
   const clip = await ownClip(user, id);
   if (!clip || clip.reviewStatus !== "approved" || clip.startSec == null || clip.endSec == null) return null;
+  if (upscale) {
+    const family = await prisma.family.findUnique({ where: { id: user.familyId } });
+    if (!upscaleAllowed(family?.plan)) {
+      const error = new Error("HD upscale is not included on this plan.");
+      (error as Error & { status?: number }).status = 403;
+      throw error;
+    }
+  }
   const kind = upscale ? "vertical_hd" : "vertical";
   const running = clip.outputs.find((output) => output.kind === kind && (output.status === "queued" || output.status === "running"));
   if (running) return running;
