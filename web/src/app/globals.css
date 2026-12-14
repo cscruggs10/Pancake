@@ -399,19 +399,44 @@ nextjs-portal { display: none !important; }
 }
 @media (max-width: 800px) {
   .home { height: 100svh; min-height: 0; overflow: hidden; }
-  .stage { display: block; padding: 0; }
-  .lockup { top: 31%; left: 0; right: 0; transform: none; width: 100%; padding: 0 14px; }
-  .home-word { font-size: clamp(2.7rem, 13.5vw, 3.5rem); }
+  .stage { display: block; position: relative; padding: 2px 12px 0; }
+  .lockup {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    transform: none;
+    width: 100%;
+    padding: 2px 4px 0;
+    z-index: 3;
+  }
+  .home-word { font-size: clamp(2.5rem, 12.2vw, 3.25rem); }
   .home-deck { margin: 8px 0 10px; font-size: 1rem; }
-  .cast-pancake { left: 0; top: -2%; width: 100%; height: auto; }
-  .cast-pancake img { width: 100%; height: auto; }
-  .cast-player { right: 1%; bottom: 0; height: 42%; width: auto; z-index: 3; }
-  .cast-player img { width: auto; height: 100%; max-width: none; }
+  .cast-pancake, .cast-player {
+    position: absolute;
+    top: auto;
+    bottom: 0;
+    margin: 0;
+    z-index: 1;
+    overflow: hidden;
+  }
+  .cast-pancake { left: 0; right: auto; width: 58%; height: 56vw; }
+  .cast-player { right: 1%; left: auto; width: 38%; height: min(108vw, 56svh); z-index: 2; }
+  .cast-pancake img, .cast-player img {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: 100%;
+    width: auto;
+    max-width: none;
+    max-height: none;
+  }
   .home-foot { font-size: 0.74rem; line-height: 1.25; padding: 2px 12px calc(6px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 800px) and (max-height: 720px) {
-  .lockup { top: 36%; }
-  .cast-player { height: 33%; bottom: 3%; }
+  .home-word { font-size: 2.3rem; }
+  .home-deck { margin: 6px 0 8px; font-size: 0.92rem; }
+  .lockup { padding-bottom: 4px; }
 }
 .wordmark, .page h1, .home-word { font-family: var(--font-display), sans-serif; font-weight: 900; letter-spacing: -0.06em; }
 .page h1 { font-size: 2.6rem; }
