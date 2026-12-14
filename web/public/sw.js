@@ -1,5 +1,5 @@
-const CACHE = "pancake-shell-v1";
-const SHELL = ["/", "/app", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/ball-still.jpg"];
+const CACHE = "pancake-shell-v2";
+const SHELL = ["/", "/app", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-512-maskable.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

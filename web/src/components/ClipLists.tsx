@@ -2,6 +2,7 @@
 
 import { actionLabel } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
+import { PancakeBot } from "./PancakeBot";
 
 const STAGE_LABEL: Record<string, string> = {
   raw: "Raw",
@@ -32,6 +33,7 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
       </div>
       {rows.length === 0 ? (
         <section className="card">
+          <PancakeBot mood="idle" />
           <p className="note">{tab === "raw" ? "No raw clips yet. Log a game, add the link, and Pancake will fill this list." : "No approved clips yet. Approve a raw clip and it lands here."}</p>
         </section>
       ) : null}

@@ -1,18 +1,34 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Nunito } from "next/font/google";
 import ServiceWorker from "@/components/ServiceWorker";
+import { TAGLINE } from "@/lib/tagline";
 import "./globals.css";
 
 const display = Inter({ subsets: ["latin"], weight: ["800", "900"], variable: "--font-display" });
 const body = Nunito({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-body" });
 
 export const metadata: Metadata = {
-  title: "Pancake",
-  description: "Log volleyball points during the game. Get the clips after.",
+  title: `Pancake — ${TAGLINE}`,
+  description: TAGLINE,
   applicationName: "Pancake",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Pancake", statusBarStyle: "default" },
-  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
+  appleWebApp: {
+    capable: true,
+    title: "Pancake",
+    statusBarStyle: "default",
+    startupImage: "/apple-touch-startup.png",
+  },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/favicon-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {

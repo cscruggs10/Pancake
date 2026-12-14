@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { TAGLINE } from "@/lib/tagline";
+import { PancakeBot } from "./PancakeBot";
 
 export default function AuthForm({ mode, nextPath }: { mode: "login" | "signup"; nextPath: string }) {
   const [error, setError] = useState("");
@@ -29,8 +31,9 @@ export default function AuthForm({ mode, nextPath }: { mode: "login" | "signup";
   return (
     <main className="page">
       <a className="wordmark" href="/">Pancake</a>
+      {signup ? null : <PancakeBot mood="idle" />}
       <h1>{signup ? "Create your family" : "Welcome back"}</h1>
-      <p className="sub">{signup ? "Parents only. You'll invite the rest of the household." : "Log in to your players and games."}</p>
+      <p className="sub">{signup ? "Parents only. You'll invite the rest of the household." : TAGLINE}</p>
       <form className="card" onSubmit={onSubmit}>
         {error ? <p className="error">{error}</p> : null}
         {signup ? (

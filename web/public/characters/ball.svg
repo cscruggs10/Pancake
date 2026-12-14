@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="Volleyball">
+  <circle cx="40" cy="40" r="36" fill="#ffffff"/>
+  <path d="M12 34c14 2 24 12 28 30" fill="none" stroke="#3d6bff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M46 10c10 16 10 32 0 54" fill="none" stroke="#2f5bff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M68 30c-14 8-24 18-28 36" fill="none" stroke="#7aa0ff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="40" cy="40" r="36" fill="none" stroke="#d7d0c4" stroke-width="2"/>
+</svg>
