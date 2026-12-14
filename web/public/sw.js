@@ -1,4 +1,4 @@
-const CACHE = "pancake-shell-v2";
+const CACHE = "pancake-shell-v3";
 const SHELL = ["/", "/app", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-512-maskable.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

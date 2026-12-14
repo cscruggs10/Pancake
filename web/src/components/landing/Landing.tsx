@@ -29,7 +29,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
         <div className="cast cast-player">
           <picture>
             <source srcSet="/characters/player-400.webp 400w, /characters/player-600.webp 600w" type="image/webp" />
-            <img src="/characters/player-600.png" alt="Player in a purple jersey with the number 9" />
+            <img src="/characters/player-600.png" alt="Player in a white jersey with a red number 9" />
           </picture>
         </div>
       </section>
