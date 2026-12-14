@@ -40,6 +40,8 @@ def render_vertical(
     *,
     upscale: bool = False,
     progress=None,
+    score_strip: bool = True,
+    caption: str | None = None,
 ) -> None:
     cap = cv2.VideoCapture(src)
     if not cap.isOpened():
@@ -107,21 +109,24 @@ def render_vertical(
         cv2.line(out, (0, y0), (1080, y0), (255, 255, 255), 2)
         out[band0:, :] = (16, 22, 18)
         cv2.line(out, (0, band0), (1080, band0), (255, 255, 255), 2)
-        sx, sy, sw, sh = int(sb["x"]), int(sb["y"]), int(sb["w"]), int(sb["h"])
-        sx = int(np.clip(sx, 0, src_w - 2))
-        sy = int(np.clip(sy, 0, src_h - 2))
-        sw = int(np.clip(sw, 2, src_w - sx))
-        sh = int(np.clip(sh, 2, src_h - sy))
-        strip = frame[sy : sy + sh, sx : sx + sw]
-        strip_w = min(1000, 1080 - 40)
-        strip_h = max(2, int(round(strip.shape[0] * strip_w / strip.shape[1])))
-        if strip_h > BAND_H - 24:
-            strip_h = BAND_H - 24
-            strip_w = max(2, int(round(strip.shape[1] * strip_h / strip.shape[0])))
-        strip_s = cv2.resize(strip, (strip_w, strip_h), interpolation=cv2.INTER_AREA)
-        py = band0 + (BAND_H - strip_h) // 2
-        px = (1080 - strip_w) // 2
-        out[py : py + strip_h, px : px + strip_w] = strip_s
+        if score_strip:
+            sx, sy, sw, sh = int(sb["x"]), int(sb["y"]), int(sb["w"]), int(sb["h"])
+            sx = int(np.clip(sx, 0, src_w - 2))
+            sy = int(np.clip(sy, 0, src_h - 2))
+            sw = int(np.clip(sw, 2, src_w - sx))
+            sh = int(np.clip(sh, 2, src_h - sy))
+            strip = frame[sy : sy + sh, sx : sx + sw]
+            strip_w = min(1000, 1080 - 40)
+            strip_h = max(2, int(round(strip.shape[0] * strip_w / max(1, strip.shape[1]))))
+            if strip_h > BAND_H - 24:
+                strip_h = BAND_H - 24
+                strip_w = max(2, int(round(strip.shape[1] * strip_h / max(1, strip.shape[0]))))
+            strip_s = cv2.resize(strip, (strip_w, strip_h), interpolation=cv2.INTER_AREA)
+            py = band0 + (BAND_H - strip_h) // 2
+            px = (1080 - strip_w) // 2
+            out[py : py + strip_h, px : px + strip_w] = strip_s
+        if caption:
+            cv2.putText(out, caption[:48], (48, 1880 if score_strip else 1840), cv2.FONT_HERSHEY_DUPLEX, 1.1, (255, 255, 255), 2, cv2.LINE_AA)
         proc.stdin.write(out.tobytes())
         if progress and i % 5 == 0:
             progress(i + 1, n)

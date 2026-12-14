@@ -271,7 +271,7 @@ export default function GameDesk({ game: initialGame, clips: initialClips }: { g
         </div>
         <div className="chips" aria-label="Action" style={{ marginTop: 8 }}>
           {ACTIONS.map((item) => (
-            <button key={item} type="button" className={action === item ? "chip on" : "chip"} onClick={() => setAction(item)}>{item}</button>
+            <button key={item.id} type="button" className={action === item.id ? "chip on" : "chip"} onClick={() => setAction(item.id)}>{item.label}</button>
           ))}
         </div>
         {showNote ? (

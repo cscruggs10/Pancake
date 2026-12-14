@@ -7,26 +7,14 @@ import { scrollProgress, viewWide } from "./scroll";
 const HeroCanvas = dynamic(() => import("./HeroCanvas"), { ssr: false });
 
 const STEPS = [
-  {
-    n: "01",
-    title: "Log it live",
-    body: "Tap +1 and the skill while you sit in the gym. The set stays put. Bad wifi is fine — plays stay on the phone and sync later.",
-  },
-  {
-    n: "02",
-    title: "Paste the link",
-    body: "After the match, add the full game from YouTube or a file. Pancake reads the scoreboard and finds each score you wrote down.",
-  },
-  {
-    n: "03",
-    title: "Get your clips",
-    body: "A short raw clip of the rally, ready to nudge, approve, and turn vertical for a Reel. Nothing posts unless you tap the button.",
-  },
+  { tone: "coral", n: "01", title: "Log it live", body: "Tap +1 and the skill from the stands. The set stays put, even on bad gym wifi." },
+  { tone: "mint", n: "02", title: "Paste the link", body: "After the match, drop the full game. Pancake reads the scoreboard and finds each score." },
+  { tone: "sun", n: "03", title: "Get your clips", body: "Nudge, approve, then post the raw clip or dress it up. Nothing posts until you tap." },
 ];
 
 export default function Landing({ signedIn }: { signedIn: boolean }) {
   const [fancy, setFancy] = useState(false);
-  const [canvasReady, setCanvasReady] = useState(false);
+  const [detail, setDetail] = useState<"high" | "low">("low");
 
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -38,75 +26,63 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
       viewWide.current = window.innerWidth >= 900;
     };
     const onScroll = () => {
-      const height = document.documentElement.scrollHeight - window.innerHeight;
-      scrollProgress.current = height > 0 ? window.scrollY / height : 0;
+      const stage = document.querySelector(".home-scroll");
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      const total = stage.scrollHeight - window.innerHeight;
+      const passed = Math.min(Math.max(-rect.top, 0), total);
+      scrollProgress.current = total > 0 ? passed / total : 0;
     };
     window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     let timer = 0;
-    if (!reduce && !lowPower) timer = window.setTimeout(() => setFancy(true), 280);
-    const nodes = document.querySelectorAll(".step");
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) entry.target.classList.toggle("in", entry.isIntersecting);
-      },
-      { threshold: 0.45 },
-    );
-    nodes.forEach((node) => observer.observe(node));
+    if (!reduce && !lowPower) {
+      setDetail(window.innerWidth >= 900 ? "high" : "low");
+      timer = window.setTimeout(() => setFancy(true), 180);
+    }
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll);
       window.clearTimeout(timer);
-      observer.disconnect();
     };
   }, []);
 
   return (
-    <div className="landing">
-      {fancy ? <HeroCanvas onReady={() => setCanvasReady(true)} /> : null}
-      <header className="nav">
-        <a className="wordmark" href="/">Pancake</a>
-        <nav className="nav-links">
-          {signedIn ? <a className="btn btn-primary" href="/app">Open Pancake</a> : <a className="btn btn-ghost" href="/login">Log in</a>}
-        </nav>
-      </header>
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">For parents in the gym</p>
-          <h1>Pancake</h1>
-          <p className="lede">Log the point. Keep the clip. A one-hand dig for the rally you want to watch again.</p>
+    <div className="home">
+      <div className="home-scroll">
+        <div className="home-sticky">
+          {fancy ? <HeroCanvas onReady={() => undefined} detail={detail} /> : null}
+          <header className="nav">
+            <a className="wordmark" href="/">Pancake</a>
+            {signedIn ? <a className="btn btn-ghost" href="/app">Open</a> : <a className="btn btn-ghost" href="/login">Log in</a>}
+          </header>
+          <div className="home-copy">
+            <h1 className="home-word">Pancake</h1>
+            <p className="home-deck">Log the point. Keep the clip.</p>
+            <div className="cta-row">
+              {signedIn ? <a className="btn btn-primary" href="/app">Open Pancake</a> : (
+                <>
+                  <a className="btn btn-primary" href="/signup">Sign up</a>
+                  <a className="btn btn-ghost" href="/login">Log in</a>
+                </>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="ball-slot" aria-hidden="true">
-          {canvasReady ? null : <img className="ball-still" src="/ball-still.png" alt="" width={480} height={480} />}
-        </div>
-        <div className="cta-row">
-          {signedIn ? (
-            <a className="btn btn-primary" href="/app">Go to your players</a>
-          ) : (
-            <>
-              <a className="btn btn-primary" href="/signup">Sign up</a>
-              <a className="btn btn-ghost" href="/login">Log in</a>
-            </>
-          )}
-        </div>
-      </section>
-      <section className="story" aria-label="How Pancake works">
+      </div>
+      <section className="home-steps" aria-label="How Pancake works">
         {STEPS.map((step) => (
-          <article className="step" key={step.n}>
-            <p className="step-no">{step.n}</p>
+          <article className={`home-step ${step.tone}`} key={step.n}>
+            <p>{step.n}</p>
             <h2>{step.title}</h2>
-            <p>{step.body}</p>
+            <span>{step.body}</span>
           </article>
         ))}
       </section>
-      <section className="solid">
+      <section className="home-end">
         <h2>Private, on purpose.</h2>
-        <p>
-          Game film stays in your family. Clips use short-lived links. Pancake does not use facial recognition,
-          and it never sends footage to an outside AI service.
-        </p>
-        <p className="fine">Nothing is posted to Instagram, TikTok, or anywhere else unless you tap the button yourself.</p>
+        <p className="sub">Film stays in your family. Short-lived links. No facial recognition. Nothing posts unless you tap the button.</p>
         <div className="cta-row">
           <a className="btn btn-primary" href={signedIn ? "/app" : "/signup"}>{signedIn ? "Open Pancake" : "Create your family"}</a>
           <a className="btn btn-ghost" href="/login">Log in</a>

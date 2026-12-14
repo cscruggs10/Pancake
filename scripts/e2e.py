@@ -51,6 +51,7 @@ def main() -> None:
         f"{BASE}/api/games",
         json={
             "playerId": player_id,
+            "teamName": "Memphis",
             "opponent": "Practice squad",
             "gameDate": "2026-12-14",
             "jerseyNumber": 9,
@@ -69,7 +70,7 @@ def main() -> None:
             "plays": [
                 play(uuid.uuid4().hex, 1, 5, 3, "kill", "2026-12-14T18:00:06+00:00"),
                 play(uuid.uuid4().hex, 1, 5, 4, "dig", "2026-12-14T18:00:12+00:00"),
-                play(uuid.uuid4().hex, 1, 8, 8, "ace", "2026-12-14T18:00:20+00:00"),
+                play(uuid.uuid4().hex, 1, 8, 8, "serve_ace", "2026-12-14T18:00:20+00:00"),
             ]
         },
         timeout=30,
@@ -104,13 +105,15 @@ def main() -> None:
 
     nudged = session.post(
         f"{BASE}/api/clips/{exact['id']}",
-        json={"action": "nudge", "startSec": exact["startSec"] - 0.5, "endSec": exact["endSec"]},
+        json={"action": "nudge", "startOffset": -10, "endOffset": 5},
         timeout=30,
     )
     nudged.raise_for_status()
+    assert nudged.json()["startOffset"] == -10
+    assert nudged.json()["endOffset"] == 5
     drain()
     refreshed = session.get(f"{BASE}/api/clips/{exact['id']}", timeout=30).json()["clip"]
-    assert abs(refreshed["startSec"] - (exact["startSec"] - 0.5)) < 0.05, refreshed
+    assert refreshed["startOffset"] == -10 and refreshed["endOffset"] == 5, refreshed
     assert refreshed["status"] == "ready" and refreshed["rawUrl"]
 
     approved = session.post(

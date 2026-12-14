@@ -2,11 +2,14 @@ import { requireApiUser } from "@/lib/auth";
 import {
   acceptSuggestion,
   cancelClip,
+  markPosted,
+  markReadyToPost,
   nudgeClip,
   publishClip,
   queueMov,
   queueVertical,
   reviewClip,
+  saveEdit,
   savePostSelection,
 } from "@/lib/clip-actions";
 import { prisma } from "@/lib/db";
@@ -45,9 +48,31 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const body = await request.json().catch(() => null);
   const action = String(body?.action || "");
   if (action === "nudge") {
-    const result = await nudgeClip(user, id, Number(body.startSec), Number(body.endSec));
+    const result = await nudgeClip(user, id, Number(body.startOffset), Number(body.endOffset));
     if (!result) return fail("Clip not found.", 404);
     return json(result);
+  }
+  if (action === "post-raw") {
+    const ok = await markReadyToPost(user, id);
+    if (!ok) return fail("Approve the clip before posting.", 400);
+    return json({ ok: true });
+  }
+  if (action === "edit") {
+    const aspect = body.aspect === "wide" ? "wide" : "vertical";
+    const output = await saveEdit(user, id, {
+      aspect,
+      scoreStrip: body.scoreStrip !== false,
+      framing: String(body.framing || "center"),
+      caption: String(body.caption || ""),
+    });
+    if (!output) return fail("Approve the clip before editing.", 400);
+    return json({ outputId: output.id });
+  }
+  if (action === "posted") {
+    const results = await publishClip(user, id);
+    const marked = await markPosted(user, id);
+    if (!marked) return fail("This clip is not ready to post.", 400);
+    return json({ results: results || [] });
   }
   if (action === "review") {
     const decision = body.decision === "rejected" ? "rejected" : "approved";

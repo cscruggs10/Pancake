@@ -52,6 +52,14 @@ export type ClipDTO = {
   contextStart: number | null;
   contextEnd: number | null;
   reviewStatus: string;
+  stage: string;
+  startOffset: number;
+  endOffset: number;
+  editAspect: string | null;
+  editScoreStrip: boolean;
+  editFraming: string | null;
+  editCaption: string | null;
+  editUrl: string | null;
   rawUrl: string | null;
   thumbUrl: string | null;
   downloadName: string;
@@ -61,6 +69,7 @@ export type ClipDTO = {
 export type GameDTO = {
   id: string;
   playerId: string;
+  teamName: string | null;
   opponent: string | null;
   gameDate: string | null;
   title: string | null;

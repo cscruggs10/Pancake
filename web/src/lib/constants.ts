@@ -1,5 +1,33 @@
-export const ACTIONS = ["kill", "block", "dig", "serve", "ace", "set", "other"] as const;
-export type ActionLabel = (typeof ACTIONS)[number];
+export const ACTIONS = [
+  { id: "kill", label: "Kill" },
+  { id: "block", label: "Block" },
+  { id: "dig", label: "Dig" },
+  { id: "serve_ace", label: "Serve/Ace" },
+  { id: "set", label: "Set" },
+  { id: "pass", label: "Pass" },
+  { id: "save", label: "Save/Pancake" },
+  { id: "other", label: "Other" },
+] as const;
+export type ActionLabel = (typeof ACTIONS)[number]["id"];
+export const ACTION_IDS: string[] = ACTIONS.map((action) => action.id);
+
+export function actionLabel(id: string | null | undefined) {
+  return ACTIONS.find((action) => action.id === id)?.label || (id ? id[0].toUpperCase() + id.slice(1) : "Play");
+}
+
+export function snapOffset(value: number) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(-120, Math.min(120, Math.round(value / 5) * 5));
+}
+
+export function windowFromOffsets(moment: number, startOffset: number, endOffset: number, duration: number) {
+  let startOff = snapOffset(startOffset);
+  let endOff = snapOffset(endOffset);
+  if (endOff <= startOff) endOff = Math.min(120, startOff + 5);
+  const start = Math.max(0, moment + startOff);
+  const end = Math.min(duration, Math.max(start + 0.4, moment + endOff));
+  return { startOffset: startOff, endOffset: endOff, startSec: start, endSec: end };
+}
 
 export const POSITIONS = ["Opposite", "Outside", "Middle", "Setter", "Libero", "DS"] as const;
 

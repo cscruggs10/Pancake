@@ -22,6 +22,10 @@ export async function POST(request: Request) {
     where: { id: String(body?.playerId || ""), familyId: user.familyId },
   });
   if (!player) return fail("Pick a player.", 404);
+  const teamName = String(body?.teamName || "").trim();
+  const opponent = String(body?.opponent || "").trim();
+  if (!teamName) return fail("Add your team name.");
+  if (!opponent) return fail("Add the opponent.");
   const jerseyNumber = Number(body?.jerseyNumber ?? player.jerseyNumber);
   const uniformColor = String(body?.uniformColor || player.uniformColor).trim();
   if (!Number.isInteger(jerseyNumber) || jerseyNumber < 0 || jerseyNumber > 99) return fail("Jersey number should be 0–99.");
@@ -32,7 +36,8 @@ export async function POST(request: Request) {
     data: {
       familyId: user.familyId,
       playerId: player.id,
-      opponent: String(body?.opponent || "").trim() || null,
+      teamName,
+      opponent,
       gameDate: gameDate && !Number.isNaN(gameDate.getTime()) ? gameDate : null,
       jerseyNumber,
       uniformColor,

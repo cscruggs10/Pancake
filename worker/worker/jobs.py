@@ -26,6 +26,7 @@ def run_job(api: Api, job: dict) -> None:
         "resolve_clip": _resolve_one,
         "render_clip": _render_clip,
         "render_vertical": _vertical,
+        "render_edit": _edit,
         "export_mov": _export_mov,
     }
     handler = handlers.get(kind)
@@ -182,7 +183,7 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
         family = job["familyId"]
         game_id = job["gameId"]
         for index, clip in enumerate(targets):
-            _check(api, job, 10 + int(70 * index / max(1, len(targets))), f"Finding set {clip['setNumber']}")
+            _check(api, job, 10 + int(70 * index / max(1, len(targets))), f"Pancake is finding set {clip['setNumber']}, {clip['scoreFor']}-{clip['scoreAgainst']}")
             hint = hint_seconds(clip, anchor)
             found = locate_play(
                 samples,
@@ -271,6 +272,66 @@ def _vertical(api: Api, job: dict) -> None:
         return
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _edit(api: Api, job: dict) -> None:
+    payload = job["payload"]
+    tmp = Path(tempfile.mkdtemp(prefix="pancake-edit-"))
+    try:
+        src = tmp / "original.mp4"
+        api.download(job["videoUrl"], str(src))
+        dest = tmp / "edit.mp4"
+        start, end = float(payload["startSec"]), float(payload["endSec"])
+        aspect = payload.get("aspect") or "vertical"
+        caption = (payload.get("caption") or "").strip() or None
+        score_strip = bool(payload.get("scoreStrip", True))
+        _check(api, job, 8, "Pancake is editing the clip")
+        if aspect == "wide":
+            cut_clip(str(src), str(dest), start, end)
+            if caption or (score_strip and payload.get("scoreboard")):
+                _decorate_wide(str(dest), tmp / "wide.mp4", caption, payload.get("scoreboard") if score_strip else None)
+                dest = tmp / "wide.mp4"
+            width, height = 1920, 1080
+        else:
+            width_src = int(payload.get("width") or 1920)
+            crop = 810 * width_src / 1920
+            framing = payload.get("framing") or "center"
+            center = {"left": crop / 2, "right": width_src - crop / 2}.get(framing, width_src / 2)
+            render_vertical(
+                str(src),
+                str(dest),
+                start,
+                end,
+                [{"t": start, "x": center}, {"t": end, "x": center}],
+                payload.get("scoreboard"),
+                score_strip=score_strip,
+                caption=caption,
+            )
+            width, height = 1080, 1920
+        key = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/edit.mp4"
+        api.upload(str(dest), key, "video/mp4")
+        api.complete(job["id"], {"storageKey": key, "width": width, "height": height})
+    except Cancelled:
+        return
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _decorate_wide(src: str, dest: Path, caption: str | None, scoreboard: dict | None) -> None:
+    text = ""
+    if caption:
+        safe = caption.replace("\\", "").replace(":", "\\:").replace("'", "")[:80]
+        text = f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='{safe}':fontsize=36:fontcolor=white:borderw=2:x=(w-text_w)/2:y=48"
+    if scoreboard:
+        x, y, w, h = int(scoreboard["x"]), int(scoreboard["y"]), int(scoreboard["w"]), int(scoreboard["h"])
+        graph = f"[0:v]split[base][sb];[sb]crop={w}:{h}:{x}:{y},scale=720:-1[strip];[base][strip]overlay=(W-w)/2:H-h-28"
+        if text:
+            graph += "," + text
+        graph += "[v]"
+        command = ["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-movflags", "+faststart", str(dest)]
+    else:
+        command = ["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vf", text, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-movflags", "+faststart", str(dest)]
+    subprocess.run(command, check=True)
 
 
 def _export_mov(api: Api, job: dict) -> None:

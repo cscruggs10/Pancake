@@ -62,6 +62,7 @@ model Game {
   family         Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
   playerId       String
   player         Player        @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  teamName       String?
   opponent       String?
   gameDate       DateTime?
   title          String?
@@ -135,6 +136,16 @@ model Clip {
   endSec         Float?
   contextStart   Float?
   contextEnd     Float?
+  stage          String    @default("logged")
+  foundStart     Float?
+  foundEnd       Float?
+  startOffset    Int       @default(0)
+  endOffset      Int       @default(0)
+  editAspect     String?
+  editScoreStrip Boolean   @default(true)
+  editFraming    String?
+  editCaption    String?
+  editKey        String?
   reviewStatus   String    @default("pending")
   rawKey         String?
   thumbKey       String?

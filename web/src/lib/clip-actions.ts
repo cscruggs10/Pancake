@@ -1,6 +1,6 @@
 import { readFile } from "fs/promises";
 import type { User } from "@prisma/client";
-import { providerEnabled, PROVIDERS, type ProviderId } from "./constants";
+import { providerEnabled, PROVIDERS, windowFromOffsets, type ProviderId } from "./constants";
 import { prisma } from "./db";
 import { enqueue } from "./jobs";
 import { postToProvider, uploadYouTubeShort } from "./posting";
@@ -15,31 +15,101 @@ async function ownClip(user: User, id: string) {
   });
 }
 
-export async function nudgeClip(user: User, id: string, startSec: number, endSec: number) {
+export async function nudgeClip(user: User, id: string, startOffset: number, endOffset: number) {
   const clip = await ownClip(user, id);
   if (!clip) return null;
-  const duration = clip.game.durationSec ?? endSec;
-  const start = Math.max(0, Math.min(startSec, duration - 0.4));
-  const end = Math.max(start + 0.4, Math.min(endSec, duration));
+  const moment = clip.scoreAt ?? clip.actionAt ?? clip.foundStart ?? clip.startSec ?? 0;
+  const duration = clip.game.durationSec ?? Math.max(moment + 120, 1);
+  const window = windowFromOffsets(moment, startOffset, endOffset, duration);
+  await prisma.job.updateMany({
+    where: { clipId: clip.id, type: "render_clip", status: "queued" },
+    data: { status: "cancelled", finishedAt: new Date() },
+  });
   await prisma.clip.update({
     where: { id: clip.id },
-    data: { startSec: start, endSec: end, status: "rendering", reviewStatus: "pending", error: null },
+    data: {
+      startOffset: window.startOffset,
+      endOffset: window.endOffset,
+      startSec: window.startSec,
+      endSec: window.endSec,
+      status: "rendering",
+      stage: "raw",
+      error: null,
+    },
   });
   await enqueue({
     type: "render_clip",
     familyId: user.familyId,
     gameId: clip.gameId,
     clipId: clip.id,
-    payload: { startSec: start, endSec: end },
+    payload: { startSec: window.startSec, endSec: window.endSec },
   });
-  return { startSec: start, endSec: end };
+  return window;
 }
 
 export async function reviewClip(user: User, id: string, decision: "approved" | "rejected") {
   const clip = await ownClip(user, id);
   if (!clip || clip.status !== "ready") return null;
-  await prisma.clip.update({ where: { id }, data: { reviewStatus: decision } });
+  await prisma.clip.update({
+    where: { id },
+    data: { reviewStatus: decision, stage: decision === "approved" ? "approved" : "rejected" },
+  });
   return decision;
+}
+
+export async function markReadyToPost(user: User, id: string) {
+  const clip = await ownClip(user, id);
+  if (!clip || clip.stage !== "approved") return null;
+  await prisma.clip.update({ where: { id }, data: { stage: "ready_to_post" } });
+  return true;
+}
+
+export async function saveEdit(
+  user: User,
+  id: string,
+  edit: { aspect: "vertical" | "wide"; scoreStrip: boolean; framing: string; caption: string },
+) {
+  const clip = await ownClip(user, id);
+  if (!clip || !["approved", "editing", "ready_to_post"].includes(clip.stage) || clip.startSec == null || clip.endSec == null) return null;
+  const output = await prisma.output.create({
+    data: { clipId: clip.id, familyId: user.familyId, kind: edit.aspect === "wide" ? "edit_wide" : "edit_vertical", status: "queued" },
+  });
+  await prisma.clip.update({
+    where: { id },
+    data: {
+      stage: "editing",
+      editAspect: edit.aspect,
+      editScoreStrip: edit.scoreStrip,
+      editFraming: edit.framing,
+      editCaption: edit.caption.slice(0, 80),
+    },
+  });
+  const box = clip.game.scoreboardX == null ? null : { x: clip.game.scoreboardX, y: clip.game.scoreboardY, w: clip.game.scoreboardW, h: clip.game.scoreboardH };
+  await enqueue({
+    type: "render_edit",
+    familyId: user.familyId,
+    gameId: clip.gameId,
+    clipId: clip.id,
+    outputId: output.id,
+    payload: {
+      startSec: clip.startSec,
+      endSec: clip.endSec,
+      aspect: edit.aspect,
+      scoreStrip: edit.scoreStrip,
+      framing: edit.framing,
+      caption: edit.caption.slice(0, 80),
+      scoreboard: box,
+      width: clip.game.width || 1920,
+    },
+  });
+  return output;
+}
+
+export async function markPosted(user: User, id: string) {
+  const clip = await ownClip(user, id);
+  if (!clip || !["ready_to_post", "approved"].includes(clip.stage)) return null;
+  await prisma.clip.update({ where: { id }, data: { stage: "posted" } });
+  return true;
 }
 
 export async function acceptSuggestion(user: User, id: string) {

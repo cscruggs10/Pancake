@@ -1,5 +1,6 @@
 import type { Job } from "@prisma/client";
 import { prisma } from "./db";
+import { snapOffset } from "./constants";
 import { enqueue } from "./jobs";
 
 type Scoreboard = { x: number; y: number; w: number; h: number; confidence?: number };
@@ -13,6 +14,7 @@ export async function applyComplete(job: Job, result: Record<string, unknown>) {
   else if (job.type === "render_clip") await finishRender(job, result);
   else if (job.type === "render_vertical") await finishOutput(job, result);
   else if (job.type === "export_mov") await finishOutput(job, result);
+  else if (job.type === "render_edit") await finishEdit(job, result);
   else throw new Error(`Unknown job ${job.type}`);
   await prisma.job.update({
     where: { id: job.id },
@@ -107,22 +109,61 @@ async function finishClips(job: Job, result: Record<string, unknown>) {
         rawKey: (row.rawKey as string | null) ?? null,
         thumbKey: (row.thumbKey as string | null) ?? null,
         error: (row.error as string | null) ?? null,
+        ...stageFields(clip.stage, row),
       },
     });
   }
 }
 
+function stageFields(current: string, row: Record<string, unknown>) {
+  const locked = ["approved", "editing", "ready_to_post", "posted", "rejected"].includes(current);
+  const moment = Number(row.scoreAt ?? row.actionAt ?? row.startSec ?? 0);
+  const startSec = Number(row.startSec ?? moment);
+  const endSec = Number(row.endSec ?? moment);
+  const nextStage = row.status === "ready" ? "raw" : row.status === "suggested" ? "suggested" : current;
+  return {
+    stage: locked ? current : nextStage,
+    foundStart: startSec,
+    foundEnd: endSec,
+    startOffset: snapOffset(startSec - moment),
+    endOffset: snapOffset(endSec - moment),
+  };
+}
+
 async function finishRender(job: Job, result: Record<string, unknown>) {
+  const clip = await prisma.clip.findUnique({ where: { id: job.clipId! } });
+  const locked = clip && ["approved", "editing", "ready_to_post", "posted", "rejected"].includes(clip.stage);
   await prisma.clip.update({
     where: { id: job.clipId! },
     data: {
       status: "ready",
+      stage: clip && locked ? clip.stage : "raw",
       rawKey: String(result.rawKey),
       thumbKey: String(result.thumbKey),
       startSec: Number(result.startSec),
       endSec: Number(result.endSec),
       error: null,
     },
+  });
+}
+
+async function finishEdit(job: Job, result: Record<string, unknown>) {
+  if (job.outputId) {
+    await prisma.output.update({
+      where: { id: job.outputId },
+      data: {
+        status: "ready",
+        progress: 100,
+        storageKey: String(result.storageKey),
+        width: result.width == null ? undefined : Number(result.width),
+        height: result.height == null ? undefined : Number(result.height),
+        error: null,
+      },
+    });
+  }
+  await prisma.clip.update({
+    where: { id: job.clipId! },
+    data: { stage: "ready_to_post", editKey: String(result.storageKey), error: null },
   });
 }
 

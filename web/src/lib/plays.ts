@@ -1,5 +1,5 @@
 import type { User } from "@prisma/client";
-import { ACTIONS } from "./constants";
+import { ACTION_IDS } from "./constants";
 import { prisma } from "./db";
 import { enqueue } from "./jobs";
 import { removeKey } from "./storage";
@@ -15,7 +15,7 @@ export function parsePlay(input: Partial<PlayInput>) {
   if (!Number.isInteger(scoreFor) || scoreFor < 0 || scoreFor > 99) throw new Error("Our score looks off.");
   if (!Number.isInteger(scoreAgainst) || scoreAgainst < 0 || scoreAgainst > 99) throw new Error("Their score looks off.");
   const action = input.actionLabel ? String(input.actionLabel).toLowerCase() : null;
-  if (action && !ACTIONS.includes(action as (typeof ACTIONS)[number])) throw new Error("Unknown action.");
+  if (action && !ACTION_IDS.includes(action)) throw new Error("Unknown action.");
   const wallClock = new Date(String(input.wallClock || ""));
   const updatedAt = new Date(String(input.updatedAt || ""));
   if (Number.isNaN(wallClock.getTime()) || Number.isNaN(updatedAt.getTime())) throw new Error("That play is missing a time.");
