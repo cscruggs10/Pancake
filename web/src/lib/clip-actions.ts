@@ -1,0 +1,203 @@
+import { readFile } from "fs/promises";
+import type { User } from "@prisma/client";
+import { providerEnabled, PROVIDERS, type ProviderId } from "./constants";
+import { prisma } from "./db";
+import { enqueue } from "./jobs";
+import { postToProvider, uploadYouTubeShort } from "./posting";
+import { removeClip } from "./plays";
+import { isS3, localPath } from "./storage";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+
+async function ownClip(user: User, id: string) {
+  return prisma.clip.findFirst({
+    where: { id, familyId: user.familyId, deletedAt: null },
+    include: { game: true, outputs: true },
+  });
+}
+
+export async function nudgeClip(user: User, id: string, startSec: number, endSec: number) {
+  const clip = await ownClip(user, id);
+  if (!clip) return null;
+  const duration = clip.game.durationSec ?? endSec;
+  const start = Math.max(0, Math.min(startSec, duration - 0.4));
+  const end = Math.max(start + 0.4, Math.min(endSec, duration));
+  await prisma.clip.update({
+    where: { id: clip.id },
+    data: { startSec: start, endSec: end, status: "rendering", reviewStatus: "pending", error: null },
+  });
+  await enqueue({
+    type: "render_clip",
+    familyId: user.familyId,
+    gameId: clip.gameId,
+    clipId: clip.id,
+    payload: { startSec: start, endSec: end },
+  });
+  return { startSec: start, endSec: end };
+}
+
+export async function reviewClip(user: User, id: string, decision: "approved" | "rejected") {
+  const clip = await ownClip(user, id);
+  if (!clip || clip.status !== "ready") return null;
+  await prisma.clip.update({ where: { id }, data: { reviewStatus: decision } });
+  return decision;
+}
+
+export async function acceptSuggestion(user: User, id: string) {
+  const clip = await ownClip(user, id);
+  if (!clip || clip.status !== "suggested" || clip.startSec == null || clip.endSec == null) return null;
+  await prisma.clip.update({ where: { id }, data: { status: "rendering", error: null } });
+  await enqueue({
+    type: "render_clip",
+    familyId: user.familyId,
+    gameId: clip.gameId,
+    clipId: clip.id,
+    payload: { startSec: clip.startSec, endSec: clip.endSec },
+  });
+  return true;
+}
+
+export async function cancelClip(user: User, id: string) {
+  const clip = await ownClip(user, id);
+  if (!clip) return false;
+  await removeClip(clip.id);
+  return true;
+}
+
+export async function queueVertical(
+  user: User,
+  id: string,
+  keyframes: { t: number; x: number; preset?: string }[],
+  upscale: boolean,
+) {
+  const clip = await ownClip(user, id);
+  if (!clip || clip.reviewStatus !== "approved" || clip.startSec == null || clip.endSec == null) return null;
+  const kind = upscale ? "vertical_hd" : "vertical";
+  const running = clip.outputs.find((output) => output.kind === kind && (output.status === "queued" || output.status === "running"));
+  if (running) return running;
+  const output = await prisma.output.create({
+    data: {
+      clipId: clip.id,
+      familyId: user.familyId,
+      kind,
+      status: "queued",
+      keyframes,
+    },
+  });
+  const box =
+    clip.game.scoreboardX != null
+      ? { x: clip.game.scoreboardX, y: clip.game.scoreboardY, w: clip.game.scoreboardW, h: clip.game.scoreboardH }
+      : null;
+  await enqueue({
+    type: "render_vertical",
+    familyId: user.familyId,
+    gameId: clip.gameId,
+    clipId: clip.id,
+    outputId: output.id,
+    payload: {
+      startSec: clip.startSec,
+      endSec: clip.endSec,
+      keyframes,
+      scoreboard: box,
+      upscale,
+    },
+  });
+  return output;
+}
+
+export async function queueMov(user: User, id: string, source: string) {
+  const clip = await ownClip(user, id);
+  if (!clip) return null;
+  const sourceKey =
+    source === "raw"
+      ? clip.rawKey
+      : clip.outputs.find((output) => (output.id === source || output.storageKey === source) && output.status === "ready")?.storageKey;
+  if (!sourceKey) return null;
+  const output = await prisma.output.create({
+    data: { clipId: clip.id, familyId: user.familyId, kind: "drive_mov", status: "queued" },
+  });
+  await enqueue({
+    type: "export_mov",
+    familyId: user.familyId,
+    gameId: clip.gameId,
+    clipId: clip.id,
+    outputId: output.id,
+    payload: { sourceKey: sourceKey },
+  });
+  return output;
+}
+
+export async function savePostSelection(
+  user: User,
+  id: string,
+  targets: { targetKey: string; providers: string[] }[],
+) {
+  const clip = await ownClip(user, id);
+  if (!clip || clip.reviewStatus !== "approved") return null;
+  for (const target of targets) {
+    for (const provider of PROVIDERS) {
+      const selected = target.providers.includes(provider.id);
+      await prisma.clipPost.upsert({
+        where: { clipId_targetKey_provider: { clipId: clip.id, targetKey: target.targetKey, provider: provider.id } },
+        create: {
+          familyId: user.familyId,
+          clipId: clip.id,
+          targetKey: target.targetKey,
+          provider: provider.id,
+          selected,
+          status: selected ? "selected" : "skipped",
+        },
+        update: { selected, status: selected ? "selected" : "skipped" },
+      });
+    }
+  }
+  return prisma.clipPost.findMany({ where: { clipId: clip.id } });
+}
+
+async function readBytes(key: string) {
+  if (!isS3()) return readFile(localPath(key));
+  const client = new S3Client({
+    region: process.env.S3_REGION || "auto",
+    endpoint: process.env.S3_ENDPOINT || undefined,
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE !== "false",
+    credentials: {
+      accessKeyId: process.env.S3_ACCESS_KEY_ID || "",
+      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || "",
+    },
+  });
+  const object = await client.send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+  const bytes = await object.Body?.transformToByteArray();
+  if (!bytes) throw new Error("Empty video");
+  return Buffer.from(bytes);
+}
+
+export async function publishClip(user: User, id: string) {
+  const clip = await ownClip(user, id);
+  if (!clip) return null;
+  const selected = await prisma.clipPost.findMany({ where: { clipId: clip.id, selected: true } });
+  const results = [];
+  for (const post of selected) {
+    const provider = post.provider as ProviderId;
+    const account = await prisma.socialAccount.findUnique({
+      where: { userId_provider: { userId: user.id, provider } },
+    });
+    try {
+      if (provider === "youtube" && providerEnabled("youtube") && account?.accessToken) {
+        const key = post.targetKey === "raw" ? clip.rawKey : clip.outputs.find((output) => output.id === post.targetKey)?.storageKey;
+        if (!key) throw new Error("That video is not ready yet.");
+        const bytes = await readBytes(key);
+        const url = await uploadYouTubeShort(account.accessToken, bytes, `Set ${clip.setNumber} ${clip.scoreFor}-${clip.scoreAgainst}`);
+        await prisma.clipPost.update({ where: { id: post.id }, data: { status: "posted", detail: url } });
+        results.push({ provider, status: "posted" as const, detail: url });
+      } else {
+        const manual = await postToProvider(provider, `Set ${clip.setNumber}`);
+        await prisma.clipPost.update({ where: { id: post.id }, data: { status: manual.status, detail: manual.detail } });
+        results.push(manual);
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Post failed";
+      await prisma.clipPost.update({ where: { id: post.id }, data: { status: "failed", detail } });
+      results.push({ provider, status: "failed" as const, detail });
+    }
+  }
+  return results;
+}

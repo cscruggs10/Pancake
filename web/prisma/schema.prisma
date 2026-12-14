@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Family {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  users     User[]
+  players   Player[]
+  games     Game[]
+  invites   Invite[]
+}
+
+model User {
+  id             String          @id @default(cuid())
+  email          String          @unique
+  name           String
+  passwordHash   String
+  familyId       String
+  family         Family          @relation(fields: [familyId], references: [id])
+  role           String          @default("member")
+  createdAt      DateTime        @default(now())
+  socialAccounts SocialAccount[]
+}
+
+model Invite {
+  id        String   @id @default(cuid())
+  familyId  String
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  code      String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Player {
+  id           String   @id @default(cuid())
+  familyId     String
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  name         String
+  jerseyNumber Int
+  uniformColor String
+  position     String
+  instagramUrl String?
+  tiktokUrl    String?
+  facebookUrl  String?
+  xUrl         String?
+  youtubeUrl   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  games        Game[]
+}
+
+model Game {
+  id             String        @id @default(cuid())
+  familyId       String
+  family         Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  playerId       String
+  player         Player        @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  opponent       String?
+  gameDate       DateTime?
+  title          String?
+  jerseyNumber   Int
+  uniformColor   String
+  teamSide       String        @default("left")
+  sourceType     String?
+  sourceUrl      String?
+  youtubeId      String?
+  scoreboardX    Int?
+  scoreboardY    Int?
+  scoreboardW    Int?
+  scoreboardH    Int?
+  scoreboardAuto Boolean       @default(false)
+  status         String        @default("logging")
+  statusDetail   String?
+  error          String?
+  durationSec    Float?
+  width          Int?
+  height         Int?
+  fps            Float?
+  videoKey       String?
+  previewKey     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  clips          Clip[]
+  samples        ScoreSample[]
+  jobs           Job[]
+
+  @@index([familyId])
+}
+
+model ScoreSample {
+  id         String @id @default(cuid())
+  gameId     String
+  game       Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  t          Float
+  setNumber  Int?
+  leftScore  Int?
+  rightScore Int?
+  rawText    String?
+
+  @@index([gameId, t])
+}
+
+model Clip {
+  id             String    @id @default(cuid())
+  clientId       String    @unique
+  gameId         String
+  game           Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  familyId       String
+  playerId       String
+  setNumber      Int
+  scoreFor       Int
+  scoreAgainst   Int
+  actionLabel    String?
+  note           String?
+  wallClock      DateTime
+  isAnchor       Boolean   @default(false)
+  anchorVideoSec Float?
+  status         String    @default("logged")
+  error          String?
+  matchKind      String?
+  matchNote      String?
+  matchedFor     Int?
+  matchedAgainst Int?
+  matchedSet     Int?
+  scoreAt        Float?
+  actionAt       Float?
+  startSec       Float?
+  endSec         Float?
+  contextStart   Float?
+  contextEnd     Float?
+  reviewStatus   String    @default("pending")
+  rawKey         String?
+  thumbKey       String?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  outputs        Output[]
+  posts          ClipPost[]
+
+  @@index([gameId, deletedAt])
+  @@index([familyId])
+}
+
+model Output {
+  id         String   @id @default(cuid())
+  clipId     String
+  clip       Clip     @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  familyId   String
+  kind       String
+  status     String   @default("queued")
+  progress   Int      @default(0)
+  error      String?
+  storageKey String?
+  keyframes  Json?
+  width      Int?
+  height     Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model ClipPost {
+  id        String   @id @default(cuid())
+  familyId  String
+  clipId    String
+  clip      Clip     @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  targetKey String
+  provider  String
+  selected  Boolean  @default(true)
+  status    String   @default("selected")
+  detail    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([clipId, targetKey, provider])
+}
+
+model SocialAccount {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String
+  status       String    @default("disconnected")
+  externalId   String?
+  displayName  String?
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([userId, provider])
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  type       String
+  status     String    @default("queued")
+  familyId   String
+  gameId     String?
+  game       Game?     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  clipId     String?
+  outputId   String?
+  payload    Json
+  progress   Int       @default(0)
+  message    String?
+  error      String?
+  claimedBy  String?
+  claimedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, createdAt])
+}

@@ -1,0 +1,167 @@
+import type { Job } from "@prisma/client";
+import { prisma } from "./db";
+import { enqueue } from "./jobs";
+
+type Scoreboard = { x: number; y: number; w: number; h: number; confidence?: number };
+
+export async function applyComplete(job: Job, result: Record<string, unknown>) {
+  const fresh = await prisma.job.findUnique({ where: { id: job.id } });
+  if (!fresh || fresh.status === "cancelled") return;
+  if (job.type === "ingest") await finishIngest(job, result);
+  else if (job.type === "index_scoreboard") await finishIndex(job, result);
+  else if (job.type === "process_plays" || job.type === "resolve_clip") await finishClips(job, result);
+  else if (job.type === "render_clip") await finishRender(job, result);
+  else if (job.type === "render_vertical") await finishOutput(job, result);
+  else if (job.type === "export_mov") await finishOutput(job, result);
+  else throw new Error(`Unknown job ${job.type}`);
+  await prisma.job.update({
+    where: { id: job.id },
+    data: { status: "done", progress: 100, message: "Done", finishedAt: new Date(), error: null },
+  });
+}
+
+async function finishIngest(job: Job, result: Record<string, unknown>) {
+  const box = result.scoreboard as Scoreboard | null;
+  const confident = Boolean(box && (box.confidence ?? 0) >= 0.55);
+  await prisma.game.update({
+    where: { id: job.gameId! },
+    data: {
+      videoKey: String(result.videoKey),
+      previewKey: String(result.previewKey),
+      durationSec: Number(result.durationSec),
+      width: Number(result.width),
+      height: Number(result.height),
+      fps: Number(result.fps),
+      youtubeId: (result.youtubeId as string | null) ?? undefined,
+      status: "preparing",
+      statusDetail: confident ? "Reading the scoreboard" : "awaiting_scoreboard",
+      error: null,
+      ...(confident && box
+        ? {
+            scoreboardX: box.x,
+            scoreboardY: box.y,
+            scoreboardW: box.w,
+            scoreboardH: box.h,
+            scoreboardAuto: true,
+          }
+        : {}),
+    },
+  });
+  if (confident && box) {
+    await enqueue({
+      type: "index_scoreboard",
+      familyId: job.familyId,
+      gameId: job.gameId,
+      payload: { box: { x: box.x, y: box.y, w: box.w, h: box.h } },
+    });
+  }
+}
+
+async function finishIndex(job: Job, result: Record<string, unknown>) {
+  const samples = (result.samples as Array<Record<string, unknown>>) || [];
+  await prisma.scoreSample.deleteMany({ where: { gameId: job.gameId! } });
+  if (samples.length) {
+    await prisma.scoreSample.createMany({
+      data: samples.map((row) => ({
+        gameId: job.gameId!,
+        t: Number(row.t),
+        setNumber: row.setNumber == null ? null : Number(row.setNumber),
+        leftScore: row.leftScore == null ? null : Number(row.leftScore),
+        rightScore: row.rightScore == null ? null : Number(row.rightScore),
+        rawText: row.rawText ? String(row.rawText) : null,
+      })),
+    });
+  }
+  await prisma.game.update({
+    where: { id: job.gameId! },
+    data: { status: "ready", statusDetail: null, error: null },
+  });
+  const waiting = await prisma.clip.count({
+    where: { gameId: job.gameId!, deletedAt: null, status: { in: ["logged", "queued", "failed"] } },
+  });
+  if (waiting) {
+    await enqueue({ type: "process_plays", familyId: job.familyId, gameId: job.gameId, payload: {} });
+  }
+}
+
+async function finishClips(job: Job, result: Record<string, unknown>) {
+  const clips = (result.clips as Array<Record<string, unknown>>) || [];
+  for (const row of clips) {
+    const clip = await prisma.clip.findFirst({ where: { id: String(row.clipId), familyId: job.familyId } });
+    if (!clip || clip.deletedAt) continue;
+    await prisma.clip.update({
+      where: { id: clip.id },
+      data: {
+        status: String(row.status || "failed"),
+        matchKind: (row.matchKind as string | null) ?? null,
+        matchNote: (row.matchNote as string | null) ?? null,
+        matchedFor: row.matchedFor == null ? null : Number(row.matchedFor),
+        matchedAgainst: row.matchedAgainst == null ? null : Number(row.matchedAgainst),
+        matchedSet: row.matchedSet == null ? null : Number(row.matchedSet),
+        scoreAt: row.scoreAt == null ? null : Number(row.scoreAt),
+        actionAt: row.actionAt == null ? null : Number(row.actionAt),
+        startSec: row.startSec == null ? null : Number(row.startSec),
+        endSec: row.endSec == null ? null : Number(row.endSec),
+        contextStart: row.contextStart == null ? null : Number(row.contextStart),
+        contextEnd: row.contextEnd == null ? null : Number(row.contextEnd),
+        rawKey: (row.rawKey as string | null) ?? null,
+        thumbKey: (row.thumbKey as string | null) ?? null,
+        error: (row.error as string | null) ?? null,
+      },
+    });
+  }
+}
+
+async function finishRender(job: Job, result: Record<string, unknown>) {
+  await prisma.clip.update({
+    where: { id: job.clipId! },
+    data: {
+      status: "ready",
+      rawKey: String(result.rawKey),
+      thumbKey: String(result.thumbKey),
+      startSec: Number(result.startSec),
+      endSec: Number(result.endSec),
+      error: null,
+    },
+  });
+}
+
+async function finishOutput(job: Job, result: Record<string, unknown>) {
+  if (!job.outputId) return;
+  await prisma.output.update({
+    where: { id: job.outputId },
+    data: {
+      status: "ready",
+      progress: 100,
+      storageKey: String(result.storageKey),
+      width: result.width == null ? undefined : Number(result.width),
+      height: result.height == null ? undefined : Number(result.height),
+      error: null,
+    },
+  });
+}
+
+export async function applyFailure(job: Job, error: string) {
+  const message = error.slice(0, 4000);
+  await prisma.job.update({
+    where: { id: job.id },
+    data: { status: "failed", error: message, finishedAt: new Date() },
+  });
+  if (job.type === "ingest" || job.type === "index_scoreboard") {
+    await prisma.game.update({
+      where: { id: job.gameId! },
+      data: { status: "failed", error: message, statusDetail: null },
+    });
+  }
+  if (job.type === "process_plays" && job.gameId) {
+    await prisma.clip.updateMany({
+      where: { gameId: job.gameId, deletedAt: null, status: { in: ["queued", "finding"] } },
+      data: { status: "failed", error: message },
+    });
+  } else if (job.clipId && (job.type === "resolve_clip" || job.type === "render_clip")) {
+    await prisma.clip.update({ where: { id: job.clipId }, data: { status: "failed", error: message } }).catch(() => undefined);
+  }
+  if (job.outputId) {
+    await prisma.output.update({ where: { id: job.outputId }, data: { status: "failed", error: message } });
+  }
+}

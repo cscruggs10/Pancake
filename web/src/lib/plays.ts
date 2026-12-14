@@ -1,0 +1,154 @@
+import type { User } from "@prisma/client";
+import { ACTIONS } from "./constants";
+import { prisma } from "./db";
+import { enqueue } from "./jobs";
+import { removeKey } from "./storage";
+import type { PlayInput } from "./types";
+
+export function parsePlay(input: Partial<PlayInput>) {
+  const clientId = String(input.clientId || "");
+  if (!clientId || clientId.length > 80) throw new Error("That play is missing an id.");
+  const setNumber = Number(input.setNumber);
+  const scoreFor = Number(input.scoreFor);
+  const scoreAgainst = Number(input.scoreAgainst);
+  if (!Number.isInteger(setNumber) || setNumber < 1 || setNumber > 9) throw new Error("Pick a set from 1 to 9.");
+  if (!Number.isInteger(scoreFor) || scoreFor < 0 || scoreFor > 99) throw new Error("Our score looks off.");
+  if (!Number.isInteger(scoreAgainst) || scoreAgainst < 0 || scoreAgainst > 99) throw new Error("Their score looks off.");
+  const action = input.actionLabel ? String(input.actionLabel).toLowerCase() : null;
+  if (action && !ACTIONS.includes(action as (typeof ACTIONS)[number])) throw new Error("Unknown action.");
+  const wallClock = new Date(String(input.wallClock || ""));
+  const updatedAt = new Date(String(input.updatedAt || ""));
+  if (Number.isNaN(wallClock.getTime()) || Number.isNaN(updatedAt.getTime())) throw new Error("That play is missing a time.");
+  return {
+    clientId,
+    setNumber,
+    scoreFor,
+    scoreAgainst,
+    actionLabel: action,
+    note: input.note ? String(input.note).slice(0, 200) : null,
+    wallClock,
+    updatedAt,
+    deleted: Boolean(input.deleted),
+  };
+}
+
+export async function ownGame(familyId: string, id: string) {
+  return prisma.game.findFirst({
+    where: { id, familyId },
+    include: {
+      player: true,
+      clips: {
+        where: { deletedAt: null },
+        include: { outputs: { orderBy: { createdAt: "asc" } } },
+        orderBy: { wallClock: "asc" },
+      },
+    },
+  });
+}
+
+async function cancelClipJobs(clipId: string) {
+  await prisma.job.updateMany({
+    where: { clipId, status: { in: ["queued", "running"] } },
+    data: { status: "cancelled", finishedAt: new Date() },
+  });
+}
+
+export async function removeClip(clipId: string) {
+  const clip = await prisma.clip.findUnique({ where: { id: clipId }, include: { outputs: true } });
+  if (!clip) return;
+  await cancelClipJobs(clipId);
+  await prisma.clip.update({
+    where: { id: clipId },
+    data: { deletedAt: new Date(), status: "cancelled" },
+  });
+  await removeKey(clip.rawKey);
+  await removeKey(clip.thumbKey);
+  for (const output of clip.outputs) await removeKey(output.storageKey);
+}
+
+export async function syncPlays(user: User, gameId: string, incoming: Partial<PlayInput>[]) {
+  const game = await prisma.game.findFirst({ where: { id: gameId, familyId: user.familyId } });
+  if (!game) {
+    const error = new Error("Game not found");
+    (error as Error & { status?: number }).status = 404;
+    throw error;
+  }
+  for (const raw of incoming) {
+    const play = parsePlay(raw);
+    const existing = await prisma.clip.findUnique({ where: { clientId: play.clientId } });
+    if (existing && existing.familyId !== user.familyId) continue;
+    if (play.deleted) {
+      if (existing && !existing.deletedAt) await removeClip(existing.id);
+      continue;
+    }
+    if (existing && existing.updatedAt > play.updatedAt) continue;
+    const scoreChanged =
+      existing &&
+      (existing.setNumber !== play.setNumber ||
+        existing.scoreFor !== play.scoreFor ||
+        existing.scoreAgainst !== play.scoreAgainst);
+    const videoReady = game.status === "ready" && Boolean(game.videoKey);
+    if (!existing) {
+      const created = await prisma.clip.create({
+        data: {
+          clientId: play.clientId,
+          gameId: game.id,
+          familyId: user.familyId,
+          playerId: game.playerId,
+          setNumber: play.setNumber,
+          scoreFor: play.scoreFor,
+          scoreAgainst: play.scoreAgainst,
+          actionLabel: play.actionLabel,
+          note: play.note,
+          wallClock: play.wallClock,
+          status: videoReady ? "queued" : "logged",
+          updatedAt: play.updatedAt,
+        },
+      });
+      if (videoReady) {
+        await enqueue({
+          type: "resolve_clip",
+          familyId: user.familyId,
+          gameId: game.id,
+          clipId: created.id,
+          payload: { clipId: created.id },
+        });
+      }
+      continue;
+    }
+    const requeue = Boolean(scoreChanged && videoReady && existing.status !== "logged");
+    await prisma.clip.update({
+      where: { id: existing.id },
+      data: {
+        setNumber: play.setNumber,
+        scoreFor: play.scoreFor,
+        scoreAgainst: play.scoreAgainst,
+        actionLabel: play.actionLabel,
+        note: play.note,
+        wallClock: play.wallClock,
+        updatedAt: play.updatedAt,
+        ...(requeue
+          ? {
+              status: "queued",
+              reviewStatus: "pending",
+              rawKey: null,
+              thumbKey: null,
+              matchKind: null,
+              matchNote: null,
+              error: null,
+            }
+          : {}),
+      },
+    });
+    if (requeue) {
+      await enqueue({
+        type: "resolve_clip",
+        familyId: user.familyId,
+        gameId: game.id,
+        clipId: existing.id,
+        payload: { clipId: existing.id },
+      });
+    }
+  }
+  return ownGame(user.familyId, gameId);
+}

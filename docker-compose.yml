@@ -1,0 +1,43 @@
+# Local Postgres for Pancake. The web app and worker run on the host
+# so video tools (ffmpeg, yt-dlp) stay outside this compose file.
+# The web image is optional: `docker compose --profile web up`.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pancake
+      POSTGRES_PASSWORD: pancake
+      POSTGRES_DB: pancake
+    ports:
+      - "5432:5432"
+    volumes:
+      - pancake_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pancake -d pancake"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    profiles: ["web"]
+    build: ./web
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://pancake:pancake@postgres:5432/pancake
+      SESSION_SECRET: dev-session-secret-change-me
+      MEDIA_SIGNING_SECRET: dev-media-secret-change-me
+      MEDIA_BASE_URL: http://localhost:3000
+      WORKER_TOKEN: dev-worker-token-change-me
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: /data/storage
+    ports:
+      - "3000:3000"
+    volumes:
+      - pancake_storage:/data/storage
+
+volumes:
+  pancake_pg:
+  pancake_storage:

@@ -1,0 +1,6 @@
+# Optional. CPU Real-ESRGAN for the HD vertical pass.
+# Install after requirements.txt, on the worker machine only:
+#   pip install -r worker/requirements-upscale.txt
+#   python worker/setup_models.py
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
