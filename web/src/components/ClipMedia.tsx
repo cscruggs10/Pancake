@@ -20,11 +20,12 @@ export function ClipPlayer({ src, poster }: { src: string | null | undefined; po
     <video
       className="clip-player"
       key={src}
-      src={withFrameHint(src)}
       poster={poster || undefined}
       controls
       playsInline
       preload="metadata"
-    />
+    >
+      <source src={withFrameHint(src)} type="video/mp4" />
+    </video>
   );
 }

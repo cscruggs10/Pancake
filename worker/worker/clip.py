@@ -26,12 +26,26 @@ def cut_clip(src: str, dest: str, start: float, end: float) -> None:
 
 
 def poster_moment(duration: float) -> float:
-    """A frame about 1.5s into the clip, or the middle when the clip is shorter."""
+    """A frame from the middle of the clip."""
     if duration <= 0.4:
         return 0.1
-    if duration < 3:
-        return max(0.1, duration / 2)
-    return 1.5
+    return max(0.1, duration / 2)
+
+
+def poster_jpeg(src: str, dest: str, at: float) -> None:
+    """Decode to the requested time so the JPEG is a real frame, not a black seek."""
+    Path(dest).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-i", src,
+            "-ss", f"{max(0.0, at):.3f}",
+            "-frames:v", "1",
+            "-q:v", "2",
+            dest,
+        ],
+        check=True,
+    )
 
 
 def thumbnail(src: str, dest: str, at: float) -> None:

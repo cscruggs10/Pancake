@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from worker.api import Api
-from worker.clip import cut_clip, poster_moment, probe, remux_mov, thumbnail
+from worker.clip import cut_clip, poster_jpeg, poster_moment, probe, remux_mov, thumbnail
 from worker.locate import hint_seconds, locate_play
 from worker.render_vertical import render_vertical
 from worker.scoreboard import Reading, detect_scoreboard, sample_video, smooth_readings
@@ -354,7 +354,7 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
                 raw = tmp / f"{clip['id']}.mp4"
                 thumb = tmp / f"{clip['id']}.jpg"
                 cut_clip(str(src), str(raw), found["startSec"], found["endSec"])
-                thumbnail(str(raw), str(thumb), poster_moment(found["endSec"] - found["startSec"]))
+                poster_jpeg(str(raw), str(thumb), poster_moment(found["endSec"] - found["startSec"]))
                 raw_key = f"{family}/{game_id}/clips/{clip['id']}/raw.mp4"
                 poster_key = f"{family}/{game_id}/clips/{clip['id']}/poster.jpg"
                 api.upload(str(raw), raw_key, "video/mp4")
@@ -385,7 +385,7 @@ def _clip_poster(api: Api, job: dict) -> None:
         api.download(str(url), str(src))
         meta = probe(str(src))
         poster = tmp / "poster.jpg"
-        thumbnail(str(src), str(poster), poster_moment(float(meta.get("duration") or 0)))
+        poster_jpeg(str(src), str(poster), poster_moment(float(meta.get("duration") or 0)))
         key = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/poster.jpg"
         api.upload(str(poster), key, "image/jpeg")
         api.complete(job["id"], {"posterKey": key, "thumbKey": key})
@@ -406,7 +406,7 @@ def _render_clip(api: Api, job: dict) -> None:
         thumb = tmp / "thumb.jpg"
         start, end = float(payload["startSec"]), float(payload["endSec"])
         cut_clip(str(src), str(raw), start, end)
-        thumbnail(str(raw), str(thumb), poster_moment(end - start))
+        poster_jpeg(str(raw), str(thumb), poster_moment(end - start))
         family, game_id, clip_id = job["familyId"], job["gameId"], job["clipId"]
         raw_key = f"{family}/{game_id}/clips/{clip_id}/raw.mp4"
         poster_key = f"{family}/{game_id}/clips/{clip_id}/poster.jpg"

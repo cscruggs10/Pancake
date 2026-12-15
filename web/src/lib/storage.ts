@@ -91,6 +91,7 @@ export async function signedGet(key: string, ttlSeconds = Number(process.env.MED
     const command = new GetObjectCommand({
       Bucket: bucket(),
       Key: key,
+      ResponseContentType: contentTypeFor(key),
       ResponseContentDisposition: downloadName ? `attachment; filename="${downloadName}"` : undefined,
     });
     return getSignedUrl(s3(), command, { expiresIn: ttlSeconds });
