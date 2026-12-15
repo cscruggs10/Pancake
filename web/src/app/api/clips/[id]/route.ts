@@ -14,12 +14,14 @@ import {
 } from "@/lib/clip-actions";
 import { prisma } from "@/lib/db";
 import { fail, json } from "@/lib/http";
+import { activityKind, activityPlatform } from "@/lib/activity";
+import { recordClipActivity } from "@/lib/clip-activity";
 import { toClip } from "@/lib/serializers";
 
 async function load(userIdFamily: string, id: string) {
   return prisma.clip.findFirst({
     where: { id, familyId: userIdFamily, deletedAt: null },
-    include: { outputs: { orderBy: { createdAt: "asc" } }, posts: true },
+    include: { outputs: { orderBy: { createdAt: "asc" } }, posts: true, activities: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } } },
   });
 }
 
@@ -70,9 +72,33 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
   if (action === "posted") {
     const results = await publishClip(user, id);
+    if (!results) return fail("Clip not found.", 404);
     const marked = await markPosted(user, id);
-    if (!marked) return fail("This clip is not ready to post.", 400);
-    return json({ results: results || [] });
+    const alreadyPosted = !marked
+      ? await prisma.clip.findFirst({ where: { id, familyId: user.familyId, deletedAt: null, reviewStatus: "approved", stage: "posted" } })
+      : null;
+    if (!marked && !alreadyPosted) return fail("This clip is not ready to post.", 400);
+    const requested: string[] = [];
+    if (Array.isArray(body.providers)) {
+      for (const item of body.providers) {
+        const platform = activityPlatform(item);
+        if (platform && !requested.includes(platform)) requested.push(platform);
+      }
+    }
+    const platforms: (string | null)[] = requested.length ? requested : [null];
+    const activities = [];
+    for (const platform of platforms) {
+      const activity = await recordClipActivity(user, id, "posted", platform);
+      if (activity) activities.push(activity);
+    }
+    return json({ results, activities });
+  }
+  if (action === "activity") {
+    const kind = activityKind(body.kind);
+    if (!kind || kind === "posted") return fail("Unknown activity.");
+    const activity = await recordClipActivity(user, id, kind);
+    if (!activity) return fail("Clip not found.", 404);
+    return json({ activity });
   }
   if (action === "review") {
     const decision = body.decision === "rejected" ? "rejected" : "approved";

@@ -32,6 +32,7 @@ model User {
   createdAt      DateTime        @default(now())
   socialAccounts SocialAccount[]
   supportThreads SupportThread[]
+  clipActivities ClipActivity[]
 }
 
 model Invite {
@@ -161,8 +162,24 @@ model Clip {
   updatedAt      DateTime  @updatedAt
   outputs        Output[]
   posts          ClipPost[]
+  activities     ClipActivity[]
 
   @@index([gameId, deletedAt])
+  @@index([familyId])
+}
+
+model ClipActivity {
+  id        String   @id @default(cuid())
+  familyId  String
+  clipId    String
+  clip      Clip     @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  platform  String?
+  createdAt DateTime @default(now())
+
+  @@index([clipId, createdAt])
   @@index([familyId])
 }
 

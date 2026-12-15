@@ -1,11 +1,15 @@
 import type { Clip, Game, Output, Player } from "@prisma/client";
+import { toActivity } from "./clip-activity";
 import { clipStatusLabel, phoneFileName, safeName, statusLabel } from "./constants";
 import { hasFilm } from "./film";
 import { readPreviewSet } from "./preview-frames";
 import { signedGet } from "./storage";
 import type { ClipDTO, GameDTO, OutputDTO, PlayerDTO } from "./types";
 
-type ClipWithOutputs = Clip & { outputs: Output[] };
+type ClipWithOutputs = Clip & {
+  outputs: Output[];
+  activities?: { id: string; kind: string; platform: string | null; createdAt: Date; user: { name: string } }[];
+};
 
 export async function toOutput(output: Output): Promise<OutputDTO> {
   return {
@@ -65,6 +69,7 @@ export async function toClip(clip: ClipWithOutputs): Promise<ClipDTO> {
     downloadUrl: clip.rawKey ? `${await signedGet(clip.rawKey, undefined, "1")}&name=${encodeURIComponent(phoneFileName(clip))}` : null,
     downloadName: `pancake-set${clip.setNumber}-${clip.scoreFor}-${clip.scoreAgainst}-${safeName(action)}.mp4`,
     outputs: await Promise.all(clip.outputs.map((output) => toOutput(output))),
+    activities: (clip.activities || []).map((activity) => toActivity(activity)),
   };
 }
 

@@ -269,6 +269,22 @@ nextjs-portal { display: none !important; }
 }
 .status-pill.failed { background: #fde8e4; color: var(--danger); }
 .status-pill.ready { background: #e5f4ea; color: var(--court-deep); }
+.activity-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.activity-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #e7eef8;
+  color: #1d3b66;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.activity-timeline { margin: 12px 0; }
+.activity-title { margin: 0 0 4px; font-weight: 800; }
+.activity-list { list-style: none; margin: 0; padding: 0; }
+.activity-list li { padding: 8px 0; border-top: 1px solid var(--line); font-weight: 700; }
 
 .logger {
   position: fixed;

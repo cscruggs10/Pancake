@@ -1,11 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Nunito } from "next/font/google";
+import localFont from "next/font/local";
 import ServiceWorker from "@/components/ServiceWorker";
 import { TAGLINE } from "@/lib/tagline";
 import "./globals.css";
 
-const display = Inter({ subsets: ["latin"], weight: ["800", "900"], variable: "--font-display" });
-const body = Nunito({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-body" });
+const display = localFont({
+  src: [
+    { path: "../fonts/inter-latin-800-normal.woff2", weight: "800", style: "normal" },
+    { path: "../fonts/inter-latin-900-normal.woff2", weight: "900", style: "normal" },
+  ],
+  variable: "--font-display",
+  display: "swap",
+});
+const body = localFont({
+  src: [
+    { path: "../fonts/nunito-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/nunito-latin-700-normal.woff2", weight: "700", style: "normal" },
+    { path: "../fonts/nunito-latin-800-normal.woff2", weight: "800", style: "normal" },
+  ],
+  variable: "--font-body",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: `Pancake — ${TAGLINE}`,

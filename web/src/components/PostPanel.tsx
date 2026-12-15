@@ -23,18 +23,33 @@ function Poster({ clip, version }: { clip: ClipDTO; version: "raw" | "edit" }) {
   const url = version === "edit" && clip.editUrl ? clip.editUrl : clip.rawUrl;
   const stage = clip.stage === "posted" ? "Posted" : clip.stage === "editing" ? "Editing" : "Ready to post";
 
+  async function record(kind: "shared" | "downloaded") {
+    await fetch(`/api/clips/${clip.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "activity", kind }),
+    });
+  }
+
   async function share() {
     if (!url) return;
-    const response = await fetch(url);
-    const blob = await response.blob();
-    const file = new File([blob], clip.downloadName, { type: blob.type || "video/mp4" });
-    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: "Pancake" });
-    else {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = clip.downloadName;
-      link.click();
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const file = new File([blob], clip.downloadName, { type: blob.type || "video/mp4" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Pancake" });
+        await record("shared");
+        return;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
     }
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = clip.downloadName;
+    link.click();
+    await record("downloaded");
   }
 
   async function post() {
@@ -46,7 +61,7 @@ function Poster({ clip, version }: { clip: ClipDTO; version: "raw" | "edit" }) {
     const response = await fetch(`/api/clips/${clip.id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "posted" }),
+      body: JSON.stringify({ action: "posted", providers }),
     });
     const data = await response.json().catch(() => ({}));
     setMessage(data.results?.[0]?.detail || (response.ok ? "Posted. Nothing went out until you tapped." : data.error || "Could not post."));

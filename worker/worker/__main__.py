@@ -30,7 +30,7 @@ def main() -> None:
                 print("queue empty", flush=True)
                 return
             time.sleep(idle)
-            idle = min(idle + 1, 15)
+            idle = min(idle + 1, 3)
             continue
         idle = 2
         print(f"claimed {job['type']} {job['id']} game={job.get('gameId')} clip={job.get('clipId')}", flush=True)

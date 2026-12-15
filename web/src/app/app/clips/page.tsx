@@ -10,7 +10,7 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
   const { tab } = await searchParams;
   const clips = await prisma.clip.findMany({
     where: { familyId: user.familyId, deletedAt: null },
-    include: { outputs: true, game: { include: { player: true } } },
+    include: { outputs: true, game: { include: { player: true } }, activities: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" } } },
     orderBy: { wallClock: "desc" },
   });
   const rows = await Promise.all(clips.map(async (clip) => ({ ...(await toClip(clip)), playerName: clip.game.player.name })));

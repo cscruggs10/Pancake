@@ -24,6 +24,14 @@ export type OutputDTO = {
   keyframes: { t: number; x: number; preset?: string }[] | null;
 };
 
+export type ClipActivityDTO = {
+  id: string;
+  kind: string;
+  platform: string | null;
+  actorName: string;
+  createdAt: string;
+};
+
 export type ClipDTO = {
   id: string;
   clientId: string;
@@ -66,6 +74,7 @@ export type ClipDTO = {
   downloadUrl: string | null;
   downloadName: string;
   outputs: OutputDTO[];
+  activities: ClipActivityDTO[];
 };
 
 export type GameDTO = {

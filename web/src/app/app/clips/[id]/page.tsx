@@ -12,7 +12,7 @@ export default async function ClipPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const clip = await prisma.clip.findFirst({
     where: { id, familyId: user.familyId, deletedAt: null },
-    include: { outputs: true },
+    include: { outputs: true, activities: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" } } },
   });
   if (!clip) notFound();
   const dto = await toClip(clip);

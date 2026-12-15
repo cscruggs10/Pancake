@@ -2,13 +2,23 @@
 
 import { useState } from "react";
 import { phoneFileName } from "@/lib/constants";
-import type { ClipDTO } from "@/lib/types";
+import type { ClipActivityDTO, ClipDTO } from "@/lib/types";
 
-export function SaveToPhone({ clip, postHref }: { clip: ClipDTO; postHref?: string }) {
+export function SaveToPhone({ clip, postHref, onRecorded }: { clip: ClipDTO; postHref?: string; onRecorded?: (activity: ClipActivityDTO) => void }) {
   const [note, setNote] = useState("");
   const fileName = phoneFileName(clip);
   const src = clip.rawUrl || clip.editUrl;
   const downloadUrl = clip.downloadUrl || src || "";
+
+  async function record(kind: "saved" | "downloaded") {
+    const response = await fetch(`/api/clips/${clip.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "activity", kind }),
+    });
+    const data = await response.json().catch(() => null);
+    if (response.ok && data?.activity) onRecorded?.(data.activity);
+  }
 
   async function save() {
     setNote("");
@@ -21,6 +31,7 @@ export function SaveToPhone({ clip, postHref }: { clip: ClipDTO; postHref?: stri
       if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file] });
         setNote("Tap Save Video to put it in Photos.");
+        await record("saved");
         return;
       }
     } catch (error) {
@@ -30,6 +41,7 @@ export function SaveToPhone({ clip, postHref }: { clip: ClipDTO; postHref?: stri
     link.href = downloadUrl;
     link.download = fileName;
     link.click();
+    await record("saved");
   }
 
   return (
@@ -38,7 +50,7 @@ export function SaveToPhone({ clip, postHref }: { clip: ClipDTO; postHref?: stri
         {postHref ? <a className="btn btn-court btn-block" href={postHref}>Post</a> : null}
         <button className="btn btn-primary btn-block" type="button" onClick={() => void save()}>Save to phone</button>
       </div>
-      <a className="save-fallback" href={downloadUrl} download={fileName}>Download the mp4</a>
+      <a className="save-fallback" href={downloadUrl} download={fileName} onClick={() => void record("downloaded")}>Download the mp4</a>
       {note ? <p className="note">{note}</p> : <p className="note">Tap Save Video to put it in Photos.</p>}
     </div>
   );

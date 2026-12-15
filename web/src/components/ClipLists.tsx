@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
-import type { ClipDTO } from "@/lib/types";
+import type { ClipActivityDTO, ClipDTO } from "@/lib/types";
+import { ActivityBadges, ActivityTimeline } from "./ActivityView";
 import { ClipPlayer, ClipThumb } from "./ClipMedia";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { SaveToPhone } from "./SaveToPhone";
@@ -34,6 +35,13 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
   const [gone, setGone] = useState<string[]>([]);
   const [stages, setStages] = useState<Record<string, string>>({});
   const [approving, setApproving] = useState<string | null>(null);
+  const [extra, setExtra] = useState<Record<string, ClipActivityDTO[]>>({});
+  function eventsFor(clip: ClipDTO) {
+    return [...(clip.activities || []), ...(extra[clip.id] || [])];
+  }
+  function onRecorded(clipId: string, activity: ClipActivityDTO) {
+    setExtra((current) => ({ ...current, [clipId]: [...(current[clipId] || []), activity] }));
+  }
   function stageOf(clip: ClipDTO) {
     return stages[clip.id] || clip.stage;
   }
@@ -89,11 +97,12 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
               {clip.note ? <p className="note">{clip.note}</p> : null}
               {clip.playerName ? <p className="note">{clip.playerName}</p> : null}
               <p className={`status-pill ${approved ? "ready" : ""}`}>{reviewLabel}</p>
+              {approved ? <ActivityBadges events={eventsFor(clip)} /> : null}
             </a>
             {clip.status === "ready" && !approved ? (
               <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
             ) : null}
-            {approved ? <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} /> : null}
+            {approved ? <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => onRecorded(clip.id, activity)} /> : null}
             <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
             <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
           </article>
@@ -108,15 +117,18 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
 }
 
 export function ApprovedActions({ clip }: { clip: ClipDTO }) {
+  const [events, setEvents] = useState(clip.activities || []);
   return (
     <main className="page">
       <a href="/app/clips?tab=approved">Approved</a>
       <PlayHeading play={clip} as="h1" />
       {clip.note ? <p className="sub">{clip.note}</p> : null}
       <p className="sub">{STAGE_LABEL[clip.stage] || clip.stage}</p>
+      <ActivityBadges events={events} />
       <ClipPlayer src={clip.editUrl || clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
+      <ActivityTimeline events={events} />
       <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
-      <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} />
+      <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => setEvents((current) => [...current, activity])} />
       <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href={`/app/clips/${clip.id}/edit`}>Edit</a>
     </main>
   );
