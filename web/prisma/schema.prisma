@@ -91,6 +91,7 @@ model Game {
   fps            Float?
   videoKey       String?
   previewKey     String?
+  previewFrames  Json?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   clips          Clip[]

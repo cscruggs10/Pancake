@@ -347,7 +347,39 @@ nextjs-portal { display: none !important; }
 .note { color: var(--muted); line-height: 1.45; }
 .box-stage { position: relative; touch-action: none; }
 .box-stage img { width: 100%; display: block; border-radius: 12px; }
-.draw-box { position: absolute; border: 2px solid var(--clay); background: rgba(224, 122, 61, 0.25); }
+.draw-box { position: absolute; border: 2px solid var(--clay); background: rgba(224, 122, 61, 0.25); touch-action: none; }
+.draw-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+.draw-handle::after {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 13px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #fffdf8;
+  border: 3px solid var(--clay);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.draw-handle-nw { left: -22px; top: -22px; }
+.draw-handle-n { left: calc(50% - 22px); top: -22px; }
+.draw-handle-ne { right: -22px; top: -22px; }
+.draw-handle-e { right: -22px; top: calc(50% - 22px); }
+.draw-handle-se { right: -22px; bottom: -22px; }
+.draw-handle-s { left: calc(50% - 22px); bottom: -22px; }
+.draw-handle-sw { left: -22px; bottom: -22px; }
+.draw-handle-w { left: -22px; top: calc(50% - 22px); }
+.frame-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.frame-nav button { flex: 1; min-height: 48px; }
+.frame-nav span { min-width: 92px; text-align: center; font-weight: 800; font-size: 0.85rem; }
 
 @media (prefers-reduced-motion: reduce) {
   .step { opacity: 1; transform: none; transition: none; }

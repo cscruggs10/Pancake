@@ -85,6 +85,8 @@ export type GameDTO = {
   width: number | null;
   height: number | null;
   previewUrl: string | null;
+  previewUrls: string[];
+  previewIndex: number;
   videoUrl: string | null;
   scoreboard: { x: number; y: number; w: number; h: number } | null;
   awaitingScoreboard: boolean;

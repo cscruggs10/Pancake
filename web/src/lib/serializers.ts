@@ -1,6 +1,7 @@
 import type { Clip, Game, Output, Player } from "@prisma/client";
 import { clipStatusLabel, safeName, statusLabel } from "./constants";
 import { hasFilm } from "./film";
+import { readPreviewSet } from "./preview-frames";
 import { signedGet } from "./storage";
 import type { ClipDTO, GameDTO, OutputDTO, PlayerDTO } from "./types";
 
@@ -88,13 +89,20 @@ export async function toGame(game: Game & { player: Player }): Promise<GameDTO> 
     durationSec: game.durationSec,
     width: game.width,
     height: game.height,
-    previewUrl: game.previewKey ? await signedGet(game.previewKey) : null,
+    ...(await previewFields(game)),
     videoUrl: game.videoKey ? await signedGet(game.videoKey, 3600) : null,
     scoreboard,
     awaitingScoreboard: game.statusDetail === "awaiting_scoreboard",
     playerName: game.player.name,
     position: game.player.position,
   };
+}
+
+async function previewFields(game: Game) {
+  const set = readPreviewSet(game.previewFrames, game.previewKey);
+  const urls = await Promise.all(set.keys.map((key) => signedGet(key)));
+  const previewUrl = game.previewKey ? await signedGet(game.previewKey) : urls[set.index] || urls[0] || null;
+  return { previewUrl, previewUrls: urls.length ? urls : previewUrl ? [previewUrl] : [], previewIndex: set.index };
 }
 
 export function toPlayer(player: Player & { _count?: { games: number } }): PlayerDTO {

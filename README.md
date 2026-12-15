@@ -191,17 +191,11 @@ YouTube downloads use yt-dlp on this machine. If a download fails, the game show
 
 The full YouTube video is never stored on the server. The worker keeps it at `PANCAKE_CACHE/<gameId>/original.mp4` (default `/workspace/volleyball-agent/pancake-cache`). Claim and bundle responses include `sourceUrl` and `sourceType` next to the existing `videoUrl`, which is only set when a legacy server file still exists. Preview frames and clip cuts still upload. **Done with this game** sets the game to finished and queues `release_game`, which deletes that cache folder. Adding a play after **Reopen this game** downloads from `sourceUrl` again. File uploads still land on the server, because there is no link to fetch them from later.
 
-Restart the worker after this deploy so it picks up `release_game` and the local cache. On the box:
-
-```sh
-sudo systemctl restart pancake
-```
-
-If the unit has another name, restart the process that runs `python -m worker`. Do that after the web app is up, and let any job it has already claimed finish. The server leaves `original.mp4` in place while a game still has a queued or running ingest, scoreboard, or clip job.
+Restart the worker after this deploy so it picks up `release_game`, preview frames, and the local cache. On the box the process is `/workspace/volleyball-agent/run-pancake-worker.sh`, not systemd. Stop that script, pull, then start it again. Let any job it has already claimed finish first. The server leaves `original.mp4` in place while a game still has a queued or running ingest, scoreboard, clip, or preview job.
 
 ## Scoreboard
 
-Streams put the scoreboard in different places. After the video is in, Pancake tries to find a dark digit strip. If it is confident, it reads the board and makes the clips. If not, the game stays on Preparing and asks you to drag a box around the scoreboard and say whether your team is on the left or the right. You can open **Adjust the scoreboard box** later and it will re-read.
+Streams put the scoreboard in different places. After the video is in, Pancake tries to find a dark digit strip. The preview is chosen from frames between 20% and 60% of the video, whichever looks most like a scoreboard, and a few of those frames are kept so you can tap Earlier or Later. If it is confident, it reads the board and makes the clips. If not, the game stays on Preparing and asks you to drag a box around the scoreboard, pull a corner to resize it, and say whether your team is on the left or the right. You can open **Adjust the scoreboard box** later and it will re-read.
 
 On the first real game this was built against, the board was about 420×70 at x=750, y=935 in 1080p, with the home score on the left. That rectangle is the detector's prior, not a requirement.
 

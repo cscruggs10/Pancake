@@ -6,6 +6,7 @@ import type { ClipDTO, GameDTO } from "@/lib/types";
 import { AddPlaySheet } from "./AddPlaySheet";
 import { LiveLogger } from "./LiveLogger";
 import { PancakeBot } from "./PancakeBot";
+import { ScoreboardMark } from "./ScoreboardMark";
 
 const DONE_COPY =
   "This removes the full game video from Pancake's computer. Your clips stay. You can add more plays only after you reopen the game, and Pancake will download the video again from the link.";
@@ -18,7 +19,6 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [box, setBox] = useState(() => startingBox(initialGame));
-  const [dragging, setDragging] = useState(false);
   const [marking, setMarking] = useState(initialGame.awaitingScoreboard);
   const working = ["submitted", "retrieving", "preparing"].includes(game.status);
   const finished = game.status === "finished";
@@ -66,21 +66,6 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
     }
   }
 
-  function onPointer(event: React.PointerEvent<HTMLDivElement>) {
-    const image = event.currentTarget.querySelector("img");
-    if (!image) return;
-    const rect = image.getBoundingClientRect();
-    const scaleX = image.naturalWidth / rect.width;
-    const scaleY = image.naturalHeight / rect.height;
-    const x = Math.round((event.clientX - rect.left) * scaleX - box.w / 2);
-    const y = Math.round((event.clientY - rect.top) * scaleY - box.h / 2);
-    setBox({
-      ...box,
-      x: Math.max(0, Math.min(x, image.naturalWidth - box.w)),
-      y: Math.max(0, Math.min(y, image.naturalHeight - box.h)),
-    });
-  }
-
   async function finishGame() {
     if (!window.confirm(DONE_COPY)) return;
     setError("");
@@ -115,18 +100,9 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
       <main className="page has-add">
         <section className="card">
           <h1>Draw a box around the scoreboard</h1>
-          <p className="note">Drag the box onto the numbers. This uses a preview frame, so the full video stays on Pancake's computer. Our score is on the {game.teamSide}.</p>
+          <p className="note">Drag the box onto the numbers. Pull a corner or an edge to resize it. This uses a preview frame, so the full video stays on Pancake's computer. Our score is on the {game.teamSide}.</p>
           {error ? <p className="error">{error}</p> : null}
-          <div
-            className="box-stage"
-            onPointerDown={(event) => { setDragging(true); onPointer(event); }}
-            onPointerMove={(event) => dragging && onPointer(event)}
-            onPointerUp={() => setDragging(false)}
-            onPointerLeave={() => setDragging(false)}
-          >
-            <img src={game.previewUrl || undefined} alt="A frame from the game, used to mark the scoreboard" />
-            <ScoreBox box={box} width={game.width || 1920} height={game.height || 1080} />
-          </div>
+          <ScoreboardMark game={game} box={box} setBox={setBox} onError={setError} />
           <div className="chips" style={{ marginTop: 10 }}>
             <button type="button" className={game.teamSide === "left" ? "chip on" : "chip"} onClick={() => setGame({ ...game, teamSide: "left" })}>Our score is on the left</button>
             <button type="button" className={game.teamSide === "right" ? "chip on" : "chip"} onClick={() => setGame({ ...game, teamSide: "right" })}>Our score is on the right</button>
@@ -243,16 +219,3 @@ function startingBox(game: GameDTO) {
   };
 }
 
-function ScoreBox({ box, width, height }: { box: { x: number; y: number; w: number; h: number }; width: number; height: number }) {
-  return (
-    <div
-      className="draw-box"
-      style={{
-        left: `${(box.x / width) * 100}%`,
-        top: `${(box.y / height) * 100}%`,
-        width: `${(box.w / width) * 100}%`,
-        height: `${(box.h / height) * 100}%`,
-      }}
-    />
-  );
-}

@@ -88,6 +88,7 @@ def run_job(api: Api, job: dict) -> None:
         "render_edit": _edit,
         "export_mov": _export_mov,
         "release_game": _release,
+        "preview_frames": _preview_frames,
     }
     handler = handlers.get(kind)
     if not handler:
@@ -99,6 +100,77 @@ def _check(api: Api, job: dict, progress: int, message: str) -> None:
     print(f"[{job['type']}] {progress}% {message}", flush=True)
     if api.progress(job["id"], progress, message):
         raise Cancelled("cancelled")
+
+
+def preview_times(duration: float) -> list[float]:
+    """Moments well after warmups. Five samples from 20% to 60% of the film."""
+    if duration <= 1:
+        return [max(0.0, duration * 0.4)]
+    times: list[float] = []
+    for frac in (0.20, 0.30, 0.40, 0.50, 0.60):
+        moment = min(max(0.5, duration * frac), max(0.5, duration - 0.25))
+        if not times or moment - times[-1] > 0.35:
+            times.append(moment)
+    return times or [duration * 0.4]
+
+
+def score_preview_frame(frame) -> float:
+    """Prefer a frame with text-like contrast in the top and bottom bands, where scoreboards sit."""
+    import cv2
+
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    height = gray.shape[0]
+    bands = (gray[: max(1, int(height * 0.18))], gray[int(height * 0.75) :])
+    score = 0.0
+    for band in bands:
+        if band.size == 0:
+            continue
+        edges = cv2.Canny(band, 60, 140)
+        score += float(edges.mean()) + float(band.std()) * 0.2
+    return score
+
+
+def choose_preview_frames(src: str, duration: float, dest_dir: Path) -> tuple[Path, list[Path]]:
+    """Save candidate frames and return (best, all in time order). Falls back to about 40% of duration."""
+    import cv2
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    times = preview_times(duration)
+    cap = cv2.VideoCapture(src)
+    saved: list[tuple[float, float, Path]] = []
+    try:
+        for index, moment in enumerate(times):
+            cap.set(cv2.CAP_PROP_POS_MSEC, moment * 1000)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            path = dest_dir / f"{index}.jpg"
+            cv2.imwrite(str(path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+            saved.append((score_preview_frame(frame), moment, path))
+    finally:
+        cap.release()
+    if not saved:
+        fallback = max(0.2, duration * 0.4)
+        path = dest_dir / "0.jpg"
+        thumbnail(str(src), str(path), fallback)
+        return path, [path]
+    best = max(saved, key=lambda item: item[0])
+    ordered = [item[2] for item in saved]
+    return best[2], ordered
+
+
+def _store_previews(api: Api, family: str, game_id: str, best: Path, frames: list[Path]) -> tuple[str, list[str], int]:
+    keys: list[str] = []
+    best_index = 0
+    for index, path in enumerate(frames):
+        key = f"{family}/{game_id}/frames/{index}.jpg"
+        api.upload(str(path), key, "image/jpeg")
+        keys.append(key)
+        if path == best:
+            best_index = index
+    preview_key = f"{family}/{game_id}/preview.jpg"
+    api.upload(str(best), preview_key, "image/jpeg")
+    return preview_key, keys, best_index
 
 
 def _ingest(api: Api, job: dict) -> None:
@@ -114,24 +186,23 @@ def _ingest(api: Api, job: dict) -> None:
             api.download(job["videoUrl"], str(src))
         meta = probe(str(src))
         _check(api, job, 40, "Preparing")
-        cap_at = min(2.0, max(0.2, meta["duration"] * 0.1))
-        preview = tmp / "preview.jpg"
-        thumbnail(str(src), str(preview), cap_at)
+        best, frames = choose_preview_frames(str(src), float(meta["duration"] or 0), tmp / "frames")
         import cv2
 
-        frame = cv2.imread(str(preview))
+        frame = cv2.imread(str(best))
         box = detect_scoreboard(frame) if frame is not None else None
         family = job["familyId"]
         game_id = job["gameId"]
         video_key = f"{family}/{game_id}/original.mp4"
-        preview_key = f"{family}/{game_id}/preview.jpg"
         _check(api, job, 70, "Storing preview")
         youtube = payload.get("sourceType") == "youtube"
         if not youtube:
             api.upload(str(src), video_key, "video/mp4")
-        api.upload(str(preview), preview_key, "image/jpeg")
+        preview_key, preview_keys, preview_index = _store_previews(api, family, game_id, best, frames)
         result = {
             "previewKey": preview_key,
+            "previewKeys": preview_keys,
+            "previewIndex": preview_index,
             "durationSec": meta["duration"],
             "width": meta["width"],
             "height": meta["height"],
@@ -166,6 +237,23 @@ def _ytdlp(url: str, dest: Path) -> None:
     if proc.returncode != 0 or not dest.exists():
         tail = (proc.stderr or proc.stdout or "yt-dlp failed").strip()[-2000:]
         raise RuntimeError(tail)
+
+
+def _preview_frames(api: Api, job: dict) -> None:
+    """Grab mid-game frames for a game that only has the warmup still. Does not reprocess clips."""
+    tmp = Path(tempfile.mkdtemp(prefix="pancake-preview-"))
+    try:
+        src = tmp / "original.mp4"
+        _check(api, job, 10, "Finding a frame with the score")
+        get_source(api, job, src)
+        meta = probe(str(src))
+        best, frames = choose_preview_frames(str(src), float(meta["duration"] or 0), tmp / "frames")
+        preview_key, preview_keys, preview_index = _store_previews(api, job["familyId"], job["gameId"], best, frames)
+        api.complete(job["id"], {"previewKey": preview_key, "previewKeys": preview_keys, "previewIndex": preview_index})
+    except Cancelled:
+        return
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _index(api: Api, job: dict) -> None:

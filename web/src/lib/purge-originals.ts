@@ -3,7 +3,7 @@ import { isFullGameKey } from "./film";
 import { removeKey } from "./storage";
 
 const BUSY = ["queued", "running"] as const;
-const NEEDS_VIDEO = ["ingest", "index_scoreboard", "process_plays", "resolve_clip", "render_clip", "render_vertical", "render_edit"];
+const NEEDS_VIDEO = ["ingest", "index_scoreboard", "process_plays", "resolve_clip", "render_clip", "render_vertical", "render_edit", "preview_frames"];
 
 /**
  * Drop leftover full-game files for YouTube games that nothing is processing.

@@ -1,7 +1,8 @@
-import type { Job } from "@prisma/client";
+import type { Job, Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { snapOffset } from "./constants";
 import { enqueue } from "./jobs";
+import { previewSetFromResult } from "./preview-frames";
 import { purgeIdleYoutubeOriginals } from "./purge-originals";
 
 type Scoreboard = { x: number; y: number; w: number; h: number; confidence?: number };
@@ -18,7 +19,8 @@ export async function applyComplete(job: Job, result: Record<string, unknown>) {
   else if (job.type === "render_edit") await finishEdit(job, result);
   else if (job.type === "release_game") {
     /* The worker already deleted its local copy. The server file, if any, is purged below. */
-  } else throw new Error(`Unknown job ${job.type}`);
+  } else if (job.type === "preview_frames") await finishPreviewFrames(job, result);
+  else throw new Error(`Unknown job ${job.type}`);
   await prisma.job.update({
     where: { id: job.id },
     data: { status: "done", progress: 100, message: "Done", finishedAt: new Date(), error: null },
@@ -33,11 +35,14 @@ async function finishIngest(job: Job, result: Record<string, unknown>) {
   const confident = Boolean(box && (box.confidence ?? 0) >= 0.55);
   const local = result.videoLocal === true;
   const videoKey = !local && typeof result.videoKey === "string" && result.videoKey.length > 0 ? result.videoKey : null;
+  const previewKey = typeof result.previewKey === "string" ? result.previewKey : "";
+  const previews = previewSetFromResult(result, job.familyId, job.gameId!, previewKey);
   await prisma.game.update({
     where: { id: job.gameId! },
     data: {
       videoKey,
-      previewKey: String(result.previewKey),
+      previewKey: previewKey || previews.keys[previews.index] || previews.keys[0] || null,
+      previewFrames: previews.keys.length ? ({ keys: previews.keys, index: previews.index } as Prisma.InputJsonValue) : undefined,
       durationSec: Number(result.durationSec),
       width: Number(result.width),
       height: Number(result.height),
@@ -65,6 +70,19 @@ async function finishIngest(job: Job, result: Record<string, unknown>) {
       payload: { box: { x: box.x, y: box.y, w: box.w, h: box.h } },
     });
   }
+}
+
+async function finishPreviewFrames(job: Job, result: Record<string, unknown>) {
+  const previewKey = typeof result.previewKey === "string" ? result.previewKey : null;
+  const previews = previewSetFromResult(result, job.familyId, job.gameId!, previewKey);
+  if (!previews.keys.length) return;
+  await prisma.game.update({
+    where: { id: job.gameId! },
+    data: {
+      previewKey: previewKey || previews.keys[previews.index],
+      previewFrames: { keys: previews.keys, index: previews.index } as Prisma.InputJsonValue,
+    },
+  });
 }
 
 async function finishIndex(job: Job, result: Record<string, unknown>) {
