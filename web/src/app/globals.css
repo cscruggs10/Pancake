@@ -306,6 +306,9 @@ nextjs-portal { display: none !important; }
   font-size: 1.4rem;
   font-weight: 800;
 }
+.play-block { padding: 10px 0; border-top: 1px solid var(--line); }
+.play-block .play-row { border-top: 0; padding: 6px 0 0; }
+.play-block b { font-size: 1.05rem; }
 .play-row {
   display: flex;
   gap: 8px;
@@ -314,7 +317,8 @@ nextjs-portal { display: none !important; }
   border-top: 1px solid var(--line);
 }
 .play-row .meta { flex: 1; min-width: 0; }
-.play-row .meta b { display: block; }
+.play-row .meta b, .play-row .meta h1 { display: block; }
+.nowrap { white-space: nowrap; }
 .play-row .meta span, .play-row .meta a { color: var(--muted); font-size: 0.9rem; display: block; }
 .play-row .meta a { color: var(--court-deep); margin-top: 2px; }
 .icon-btn {

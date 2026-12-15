@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { DELETE_PLAY_CONFIRM, actionLabel } from "@/lib/constants";
+import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
 import type { ClipDTO, GameDTO } from "@/lib/types";
 import { AddPlaySheet, type PlaySeed } from "./AddPlaySheet";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { LiveLogger } from "./LiveLogger";
 import { PancakeBot } from "./PancakeBot";
 import { ClipThumb } from "./ClipMedia";
+import { PlayHeading } from "./PlayHeading";
 import { ScoreboardMark } from "./ScoreboardMark";
 
 const DONE_COPY =
@@ -142,14 +143,17 @@ export function GameScreen({
 
   function playRows(rows: ClipDTO[]) {
     return rows.map((clip) => (
-      <div className="play-row" key={clip.id}>
-        <ClipThumb clip={clip} />
-        <div className="meta">
-          <b>{clip.status === "ready" || clip.status === "suggested" ? "Found" : clip.status === "not_found" ? `Couldn't find set ${clip.setNumber}, ${clip.scoreFor}-${clip.scoreAgainst} yet` : `Pancake is finding set ${clip.setNumber}, ${clip.scoreFor}–${clip.scoreAgainst}`}</b>
-          <span>{actionLabel(clip.actionLabel)} · {clip.statusLabel}</span>
+      <div className="play-block" key={clip.id}>
+        <PlayHeading play={clip} />
+        {clip.note ? <p className="note">{clip.note}</p> : null}
+        <div className="play-row">
+          <ClipThumb clip={clip} />
+          <div className="meta">
+            <span>{clip.status === "ready" || clip.status === "suggested" ? "Found" : clip.status === "not_found" ? "Not on the scoreboard yet" : "Finding this play"} · {clip.statusLabel}</span>
+          </div>
+          <button className="text-btn" type="button" onClick={() => { setEditing(clip); setSeed(null); setAdding(true); }}>Edit play</button>
+          <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
         </div>
-        <button className="text-btn" type="button" onClick={() => { setEditing(clip); setSeed(null); setAdding(true); }}>Edit play</button>
-        <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
       </div>
     ));
   }

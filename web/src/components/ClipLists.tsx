@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { DELETE_PLAY_CONFIRM, actionLabel } from "@/lib/constants";
+import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer, ClipThumb } from "./ClipMedia";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { SaveToPhone } from "./SaveToPhone";
 import { PancakeBot } from "./PancakeBot";
+import { PlayHeading } from "./PlayHeading";
 
 const STAGE_LABEL: Record<string, string> = {
   raw: "Raw",
@@ -84,7 +85,9 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
           <article className="card" key={clip.id}>
             <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
               <ClipThumb clip={clip} />
-              <b>{clip.playerName} · Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {actionLabel(clip.actionLabel)}</b>
+              <PlayHeading play={clip} />
+              {clip.note ? <p className="note">{clip.note}</p> : null}
+              {clip.playerName ? <p className="note">{clip.playerName}</p> : null}
               <p className={`status-pill ${approved ? "ready" : ""}`}>{reviewLabel}</p>
             </a>
             {clip.status === "ready" && !approved ? (
@@ -108,8 +111,9 @@ export function ApprovedActions({ clip }: { clip: ClipDTO }) {
   return (
     <main className="page">
       <a href="/app/clips?tab=approved">Approved</a>
-      <h1>Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst}</h1>
-      <p className="sub">{actionLabel(clip.actionLabel)} · {STAGE_LABEL[clip.stage] || clip.stage}</p>
+      <PlayHeading play={clip} as="h1" />
+      {clip.note ? <p className="sub">{clip.note}</p> : null}
+      <p className="sub">{STAGE_LABEL[clip.stage] || clip.stage}</p>
       <ClipPlayer src={clip.editUrl || clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
       <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
       <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} />

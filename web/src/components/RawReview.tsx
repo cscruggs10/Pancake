@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { actionLabel } from "@/lib/constants";
+import { PlayHeading } from "./PlayHeading";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer } from "./ClipMedia";
 
@@ -63,8 +63,9 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
     <main className="page">
       <a href="/app/clips">Raw clips</a>
       <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
-      <h1>Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst}</h1>
-      <p className="sub">{actionLabel(clip.actionLabel)} · {clip.stage === "suggested" ? "Check the score" : "Raw"}</p>
+      <PlayHeading play={clip} as="h1" />
+      {clip.note ? <p className="sub">{clip.note}</p> : null}
+      <p className="sub">{clip.stage === "suggested" ? "Check the score" : "Raw"}</p>
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}
       {message ? <p className="note">{message}</p> : null}
       <ClipPlayer src={clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />

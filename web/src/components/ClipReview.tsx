@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROVIDERS } from "@/lib/constants";
+import { PlayHeading } from "./PlayHeading";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer } from "./ClipMedia";
 
@@ -81,8 +82,9 @@ export default function ClipReview({ clip: initial }: { clip: ClipDTO }) {
   return (
     <main className="page">
       <a href={`/app/games/${clip.gameId}`}>Back to the game</a>
-      <h1>Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst}</h1>
-      <p className="sub">{clip.actionLabel || "Play"} · {clip.statusLabel}{clip.reviewStatus === "approved" ? " · Approved" : ""}</p>
+      <PlayHeading play={clip} as="h1" />
+      {clip.note ? <p className="sub">{clip.note}</p> : null}
+      <p className="sub">{clip.statusLabel}{clip.reviewStatus === "approved" ? " · Approved" : ""}</p>
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}
       {clip.error ? <p className="error">{clip.error}</p> : null}
       {message ? <p className="note">{message}</p> : null}
