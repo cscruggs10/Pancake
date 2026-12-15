@@ -6,7 +6,7 @@ The name is the one-hand floor dig. The app is private: each family sees only it
 
 ## What you can do
 
-1. Sign up or log in with your email. Pancake emails a 6-digit code that expires in 10 minutes. After the first sign-in, add your first name. Pancake creates a family called "&lt;First name&gt;'s family". Rename it later in Profile. Invite a spouse or co-parent with **Invite family**. That opens the phone share sheet with a link like `/join/&lt;code&gt;`, and the link expires in 14 days. There is no password. Apple and Google sign-in are left as a hook in `web/src/lib/auth-providers.ts` and are not built yet.
+1. Sign up with your email, a password, and your first name. Pancake creates a family called "&lt;First name&gt;'s family". Rename it later in Profile. Invite a spouse or co-parent with **Invite family**. That opens the phone share sheet with a link like `/join/&lt;code&gt;`, and the link expires in 14 days. They sign up with email, password, and first name and land in your family. Email codes stay in the app but are off unless `AUTH_EMAIL_CODES_ENABLED=true`. Apple and Google sign-in are left as a hook in `web/src/lib/auth-providers.ts` and are not built yet.
 2. Save a player: name, jersey, uniform color, position, and profile links.
 3. Start a game before the video exists. The scoreboard is the score at the serve. Tap the skill (kill, block, dig, ace) and that play is saved at the current score. Then tap who won the point so the board moves for the next rally. If the gym wifi drops, plays stay on the phone and sync later.
 4. After the game, paste a YouTube link or upload a file and tap **Make my clips**. Status moves through Submitted, Retrieving video, Preparing, Ready, or Failed with the real error.
@@ -137,7 +137,8 @@ That signs up, logs three plays, uploads a synthetic 1080p video, drains the wor
 | --- | --- |
 | `DATABASE_URL` | Railway Postgres URL |
 | `SESSION_SECRET` | Long random string for login cookies and for hashing email codes |
-| `RESEND_API_KEY` | Resend key for 6-digit login codes. Empty in dev logs the code instead |
+| `AUTH_EMAIL_CODES_ENABLED` | `true` only after a Resend domain is verified. Default off; sign-in is email and password |
+| `RESEND_API_KEY` | Resend key for 6-digit login codes, used only when email codes are on |
 | `EMAIL_FROM` | From address Resend is allowed to send as |
 | `MEDIA_SIGNING_SECRET` | Long random string for playback links |
 | `MEDIA_BASE_URL` | Public https URL of the web app, no trailing slash |

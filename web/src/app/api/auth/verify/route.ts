@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db";
-import { codeFailure, GENERIC_CODE, hashCode, hashesMatch, MAX_ATTEMPTS } from "@/lib/auth-codes";
+import { codeFailure, emailCodesEnabled, GENERIC_CODE, hashCode, hashesMatch, MAX_ATTEMPTS } from "@/lib/auth-codes";
 import { fail, json } from "@/lib/http";
 import { setSession } from "@/lib/session";
 
 export async function POST(request: Request) {
+  if (!emailCodesEnabled()) return fail("Email codes are turned off.", 410);
   const body = await request.json().catch(() => null);
   const email = String(body?.email || "").trim().toLowerCase();
   const code = String(body?.code || "").replace(/\D/g, "");

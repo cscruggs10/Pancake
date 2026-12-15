@@ -17,15 +17,14 @@ BASE = "http://localhost:3000"
 
 
 def sign_in(session: requests.Session, email: str, name: str, family: str = "") -> None:
-    sent = session.post(f"{BASE}/api/auth/code", json={"email": email, "purpose": "signup"}, timeout=30)
-    sent.raise_for_status()
-    code = sent.json().get("devCode")
-    if not code:
-        raise SystemExit("No devCode. Run the server without RESEND_API_KEY so local sign-in can read the code.")
-    verified = session.post(f"{BASE}/api/auth/verify", json={"email": email, "code": code}, timeout=30)
-    verified.raise_for_status()
-    named = session.post(f"{BASE}/api/account/name", json={"name": name}, timeout=30)
-    named.raise_for_status()
+    signed = session.post(
+        f"{BASE}/api/auth/signup",
+        json={"email": email, "password": "pancake-test", "name": name},
+        timeout=30,
+    )
+    if signed.status_code == 400 and "already" in signed.text:
+        signed = session.post(f"{BASE}/api/auth/login", json={"email": email, "password": "pancake-test"}, timeout=30)
+    signed.raise_for_status()
     if family:
         renamed = session.patch(f"{BASE}/api/family", json={"name": family}, timeout=30)
         renamed.raise_for_status()

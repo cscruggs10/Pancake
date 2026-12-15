@@ -6,6 +6,10 @@ export const EMAIL_GAP_MS = 60 * 1000;
 export const HOUR_MS = 60 * 60 * 1000;
 export const MAX_PER_HOUR = 5;
 
+export function emailCodesEnabled() {
+  return process.env.AUTH_EMAIL_CODES_ENABLED === "true";
+}
+
 export const GENERIC_SENT = "If that email can use Pancake, we sent a 6-digit code.";
 export const GENERIC_CODE = "That code doesn't match. Ask for a new one if it expired.";
 export const RATE_LIMITED = "Wait a minute and try again.";

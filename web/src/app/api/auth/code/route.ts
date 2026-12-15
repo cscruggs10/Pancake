@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { sendLoginCode } from "@/lib/auth-email";
-import { clientIp, CODE_TTL_MS, EMAIL_GAP_MS, generateCode, GENERIC_SENT, hashCode, HOUR_MS, MAX_PER_HOUR, rateLimitReason } from "@/lib/auth-codes";
+import { clientIp, CODE_TTL_MS, EMAIL_GAP_MS, emailCodesEnabled, generateCode, GENERIC_SENT, hashCode, HOUR_MS, MAX_PER_HOUR, rateLimitReason } from "@/lib/auth-codes";
 import { fail, json } from "@/lib/http";
 
 function normalizeEmail(value: unknown) {
@@ -8,6 +8,7 @@ function normalizeEmail(value: unknown) {
 }
 
 export async function POST(request: Request) {
+  if (!emailCodesEnabled()) return fail("Email codes are turned off.", 410);
   const body = await request.json().catch(() => null);
   const email = normalizeEmail(body?.email);
   const purpose = body?.purpose === "signup" ? "signup" : body?.purpose === "join" ? "join" : "login";

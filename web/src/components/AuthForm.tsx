@@ -15,61 +15,65 @@ export default function AuthForm({
   inviteCode?: string;
   joinTitle?: string;
 }) {
-  const [step, setStep] = useState<"email" | "code">("email");
+  const joining = mode === "join";
+  const signingUp = mode === "signup" || joining;
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [show, setShow] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [askName, setAskName] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [error, setError] = useState("");
-  const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
 
-  async function sendCode(event?: React.FormEvent) {
-    event?.preventDefault();
+  function goNext() {
+    const next = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/app";
+    window.location.href = next;
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
     setError("");
     setPending(true);
-    const response = await fetch("/api/auth/code", {
+    const settingPassword = signingUp || needsPassword;
+    const response = await fetch(settingPassword ? "/api/auth/signup" : "/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         email,
-        purpose: mode === "login" ? "login" : mode,
-        inviteCode: mode === "join" ? inviteCode : "",
+        password,
+        name: signingUp || askName ? name : undefined,
+        inviteCode: joining ? inviteCode : "",
       }),
     });
     const data = await response.json().catch(() => ({}));
     setPending(false);
-    if (!response.ok) {
-      setError(data.error || "Something went wrong.");
+    if (data.needsPassword) {
+      setNeedsPassword(true);
+      setAskName(!data.hasName);
+      setError("");
       return;
     }
-    setNote(data.message || "Check your email for a 6-digit code.");
-    setStep("code");
-  }
-
-  async function verify(event: React.FormEvent) {
-    event.preventDefault();
-    setError("");
-    setPending(true);
-    const response = await fetch("/api/auth/verify", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, code }),
-    });
-    const data = await response.json().catch(() => ({}));
-    setPending(false);
     if (!response.ok) {
-      setError(data.error || "That code doesn't match.");
+      setError(data.error || "Something went wrong.");
       return;
     }
     if (data.needsName) {
       window.location.href = "/welcome";
       return;
     }
-    const next = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/app";
-    window.location.href = next;
+    goNext();
   }
 
-  const title = step === "code" ? "Enter your code" : mode === "join" ? joinTitle : mode === "signup" ? "Sign up" : "Welcome back";
-  const sub = step === "code" ? note : mode === "login" ? TAGLINE : "We'll email you a 6-digit code.";
+  const title = joining ? joinTitle : signingUp ? "Sign up" : needsPassword ? "Set a password" : "Welcome back";
+  const sub = joining
+    ? "Add your email, a password, and your first name."
+    : needsPassword
+      ? "This account doesn't have a password yet."
+      : signingUp
+        ? "Your first name starts the family."
+        : TAGLINE;
 
   return (
     <main className="page">
@@ -77,23 +81,23 @@ export default function AuthForm({
       <PancakeBot mood="idle" />
       <h1>{title}</h1>
       <p className="sub">{sub}</p>
-      {step === "email" ? (
-        <form className="card" onSubmit={sendCode}>
-          {error ? <p className="error">{error}</p> : null}
-          <label className="field"><span>Email</span><input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required autoComplete="email" inputMode="email" /></label>
-          <button className="btn btn-primary btn-block" disabled={pending} type="submit">{pending ? "One moment…" : "Email me a code"}</button>
-        </form>
-      ) : (
-        <form className="card" onSubmit={verify}>
-          {error ? <p className="error">{error}</p> : null}
-          <label className="field">
-            <span>6-digit code</span>
-            <input className="code-input" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required />
-          </label>
-          <button className="btn btn-primary btn-block" disabled={pending || code.length !== 6} type="submit">{pending ? "One moment…" : "Continue"}</button>
-          <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} type="button" disabled={pending} onClick={() => sendCode()}>Send a new code</button>
-        </form>
-      )}
+      <form className="card" onSubmit={submit}>
+        {error ? <p className="error">{error}</p> : null}
+        {(signingUp || askName) ? (
+          <label className="field"><span>First name</span><input value={name} onChange={(event) => setName(event.target.value)} required autoComplete="given-name" /></label>
+        ) : null}
+        <label className="field"><span>Email</span><input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required autoComplete="email" inputMode="email" /></label>
+        <label className="field">
+          <span>Password</span>
+          <input value={password} onChange={(event) => setPassword(event.target.value)} type={show ? "text" : "password"} required minLength={8} autoComplete={signingUp || needsPassword ? "new-password" : "current-password"} />
+          <button className="text-btn" type="button" onClick={() => setShow((value) => !value)}>{show ? "Hide" : "Show"}</button>
+          {(signingUp || needsPassword) ? <span className="note">At least 8 characters.</span> : null}
+        </label>
+        <button className="btn btn-primary btn-block" disabled={pending || password.length < 8} type="submit">{pending ? "One moment…" : signingUp || needsPassword ? "Continue" : "Log in"}</button>
+      </form>
+      {mode === "login" && !needsPassword ? (
+        forgot ? <p className="note">Message us and we'll reset it.</p> : <p><button className="text-btn" type="button" onClick={() => setForgot(true)}>Forgot password?</button></p>
+      ) : null}
       {mode === "signup" ? <p><a href="/login">Already have an account? Log in</a></p> : null}
       {mode === "login" ? <p><a href="/signup">New here? Sign up</a></p> : null}
       {mode === "join" ? <p><a href="/signup">Start your own family</a></p> : null}

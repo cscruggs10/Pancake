@@ -24,6 +24,8 @@ model User {
   email          String          @unique
   name           String
   passwordHash   String?
+  failedLogins   Int             @default(0)
+  lockedUntil    DateTime?
   familyId       String
   family         Family          @relation(fields: [familyId], references: [id])
   role           String          @default("member")
@@ -280,6 +282,16 @@ model LoginCode {
   attempts    Int       @default(0)
   ip          String?
   createdAt   DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ip        String?
+  createdAt DateTime @default(now())
 
   @@index([email, createdAt])
   @@index([ip, createdAt])
