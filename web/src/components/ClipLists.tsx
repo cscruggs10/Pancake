@@ -148,7 +148,7 @@ export function ApprovedActions({ clip, edits = [] }: { clip: ClipDTO; edits?: E
         {edits.length === 0 ? <p className="note">None yet. Make an edit when you want another version. This approved clip stays as it is.</p> : null}
         {edits.map((edit) => (
           <p key={edit.id} className="note">
-            <a href={clipsHref("edits", clip.gameId)}>{edit.aspect === "vertical" ? "Vertical" : "16:9"} · {edit.durationSec.toFixed(1)}s · {edit.status === "ready" ? "Ready" : edit.status === "failed" ? "Failed" : "Rendering"}</a>
+            <a href={`${clipsHref("edits", clip.gameId)}#${edit.id}`}>{edit.aspect === "vertical" ? "Vertical" : "16:9"} · {edit.durationSec.toFixed(1)}s · {edit.status === "ready" ? "Ready" : edit.status === "failed" ? "Failed" : "Rendering"}</a>
           </p>
         ))}
         <a className="btn btn-court btn-block" href={`/app/clips/${clip.id}/edit`}>Make an edit</a>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ClipActivityDTO, EditDTO } from "@/lib/types";
 import { ActivityBadges } from "./ActivityView";
-import { ClipThumb } from "./ClipMedia";
+import { ClipPlayer, ClipThumb } from "./ClipMedia";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { PancakeBot } from "./PancakeBot";
 import { PlayHeading } from "./PlayHeading";
@@ -58,8 +58,14 @@ export function EditsScreen({ edits, games = [], grouped = false, embedded = fal
         const ready = edit.status === "ready" && Boolean(edit.videoUrl);
         const poster = edit.posterUrl || edit.sourcePosterUrl;
         return (
-          <article className="card" key={edit.id}>
-            <ClipThumb clip={{ posterUrl: poster, thumbUrl: null, rawUrl: edit.videoUrl, editUrl: null }} />
+          <article className="card" id={edit.id} key={edit.id}>
+            {ready ? (
+              <div className={edit.aspect === "vertical" ? "edit-play vertical" : "edit-play"}>
+                <ClipPlayer src={edit.videoUrl} poster={poster} />
+              </div>
+            ) : (
+              <ClipThumb clip={{ posterUrl: poster, thumbUrl: null, rawUrl: null, editUrl: null }} />
+            )}
             <PlayHeading play={edit.source} />
             {edit.title ? <p className="note">{edit.title}</p> : null}
             {edit.source.playerName ? <p className="note">{edit.source.playerName}</p> : null}

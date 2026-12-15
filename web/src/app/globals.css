@@ -403,6 +403,7 @@ input[type="range"] { width: 100%; accent-color: #ff7a2f; }
 .draw-handle-sw { left: -22px; bottom: -22px; }
 .draw-handle-w { left: -22px; top: calc(50% - 22px); }
 .clip-poster, .clip-player { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: #1c1c1c; display: block; }
+.edit-play.vertical .clip-player { aspect-ratio: 9 / 16; object-fit: contain; width: min(100%, 280px); margin-inline: auto; }
 .action-row { display: flex; gap: 8px; align-items: center; }
 .action-row > .btn, .action-row > a.btn { flex: 1; min-height: 52px; }
 .save-phone .save-fallback { display: block; text-align: center; font-weight: 800; margin-top: 6px; }
