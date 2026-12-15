@@ -4,6 +4,7 @@ import { snapOffset } from "./constants";
 import { enqueue } from "./jobs";
 import { previewSetFromResult } from "./preview-frames";
 import { purgeIdleYoutubeOriginals } from "./purge-originals";
+import { PINNED_BOARDS, boxForVideo, keepPinnedReadings, queuePlaysForGame, reuseScoreboard, videoIdOf } from "./scoreboard-reuse";
 
 type Scoreboard = { x: number; y: number; w: number; h: number; confidence?: number };
 
@@ -62,12 +63,19 @@ async function finishIngest(job: Job, result: Record<string, unknown>) {
         : {}),
     },
   });
+  const reused = await reuseScoreboard(job.gameId!).catch((error) => {
+    console.error("reuse scoreboard", error);
+    return null;
+  });
+  if (reused) return;
   if (confident && box) {
+    const game = await prisma.game.findUnique({ where: { id: job.gameId! } });
+    const pinned = boxForVideo(videoIdOf(game || {}), { ...box, teamSide: game?.teamSide || "left" });
     await enqueue({
       type: "index_scoreboard",
       familyId: job.familyId,
       gameId: job.gameId,
-      payload: { box: { x: box.x, y: box.y, w: box.w, h: box.h } },
+      payload: { box: { x: pinned.x, y: pinned.y, w: pinned.w, h: pinned.h } },
     });
   }
 }
@@ -86,6 +94,16 @@ async function finishPreviewFrames(job: Job, result: Record<string, unknown>) {
 }
 
 async function finishIndex(job: Job, result: Record<string, unknown>) {
+  const game = await prisma.game.findUnique({ where: { id: job.gameId! }, include: { _count: { select: { samples: true } } } });
+  if (game && keepPinnedReadings(videoIdOf(game), game._count.samples)) {
+    const pin = boxForVideo(videoIdOf(game), { x: game.scoreboardX ?? 0, y: game.scoreboardY ?? 0, w: game.scoreboardW ?? 0, h: game.scoreboardH ?? 0, teamSide: game.teamSide });
+    await prisma.game.update({
+      where: { id: game.id },
+      data: { scoreboardX: pin.x, scoreboardY: pin.y, scoreboardW: pin.w, scoreboardH: pin.h, teamSide: pin.teamSide, status: "ready", statusDetail: null, error: null },
+    });
+    await queuePlaysForGame(game.id, game.familyId);
+    return;
+  }
   const samples = (result.samples as Array<Record<string, unknown>>) || [];
   await prisma.scoreSample.deleteMany({ where: { gameId: job.gameId! } });
   if (samples.length) {
@@ -100,12 +118,19 @@ async function finishIndex(job: Job, result: Record<string, unknown>) {
       })),
     });
   }
+  const pinId = game ? videoIdOf(game) : null;
+  const pin = pinId ? PINNED_BOARDS[pinId] : undefined;
   await prisma.game.update({
     where: { id: job.gameId! },
-    data: { status: "ready", statusDetail: null, error: null },
+    data: {
+      status: "ready",
+      statusDetail: null,
+      error: null,
+      ...(pin ? { scoreboardX: pin.x, scoreboardY: pin.y, scoreboardW: pin.w, scoreboardH: pin.h, teamSide: pin.teamSide, scoreboardAuto: false } : {}),
+    },
   });
   const waiting = await prisma.clip.count({
-    where: { gameId: job.gameId!, deletedAt: null, status: { in: ["logged", "queued", "failed"] } },
+    where: { gameId: job.gameId!, deletedAt: null, status: { in: ["logged", "queued", "failed", "not_found"] } },
   });
   if (waiting) {
     await enqueue({ type: "process_plays", familyId: job.familyId, gameId: job.gameId, payload: {} });

@@ -29,7 +29,25 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
   const router = useRouter();
   const [confirming, setConfirming] = useState<ClipDTO | null>(null);
   const [gone, setGone] = useState<string[]>([]);
-  const rows = clips.filter((clip) => !gone.includes(clip.id) && (tab === "raw" ? ["raw", "suggested"].includes(clip.stage) || (clip.status === "rendering" && clip.stage === "raw") || clip.status === "not_found" : isApprovedClip(clip)));
+  const [stages, setStages] = useState<Record<string, string>>({});
+  const [approving, setApproving] = useState<string | null>(null);
+  function stageOf(clip: ClipDTO) {
+    return stages[clip.id] || clip.stage;
+  }
+  const rows = clips.filter((clip) => !gone.includes(clip.id) && (tab === "raw" ? ["raw", "suggested"].includes(clip.stage) || (clip.status === "rendering" && clip.stage === "raw") || clip.status === "not_found" : isApprovedClip(clip) || stageOf(clip) === "approved"));
+
+  async function approve(clip: ClipDTO) {
+    setApproving(clip.id);
+    const response = await fetch(`/api/clips/${clip.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "review", decision: "approved" }),
+    });
+    setApproving(null);
+    if (response.ok) setStages((current) => ({ ...current, [clip.id]: "approved" }));
+  }
+
+  const needsReview = rows.filter((clip) => stageOf(clip) !== "approved" && clip.status === "ready");
 
   async function deletePlay(clip: ClipDTO) {
     const response = await fetch(`/api/clips/${clip.id}`, { method: "DELETE" });
@@ -52,16 +70,27 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
           <p className="note">{tab === "raw" ? "No raw clips yet. Log a game, add the link, and Pancake will fill this list." : "No approved clips yet. Approve a raw clip and it lands here."}</p>
         </section>
       ) : null}
-      {rows.map((clip) => (
-        <article className="card" key={clip.id}>
-          <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
-            <b>{clip.playerName} · Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {actionLabel(clip.actionLabel)}</b>
-            <p className="note">{STAGE_LABEL[clip.stage] || clip.statusLabel}</p>
-          </a>
-          <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
-          <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
-        </article>
-      ))}
+      {rows.map((clip) => {
+        const stage = stageOf(clip);
+        const approved = ["approved", "editing", "ready_to_post", "posted"].includes(stage);
+        const reviewLabel = approved ? "Approved" : clip.status === "ready" ? "Needs review" : clip.statusLabel;
+        return (
+          <article className="card" key={clip.id}>
+            <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
+              <b>{clip.playerName} · Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {actionLabel(clip.actionLabel)}</b>
+              <p className={`status-pill ${approved ? "ready" : ""}`}>{reviewLabel}</p>
+            </a>
+            {clip.status === "ready" && !approved ? (
+              <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
+            ) : null}
+            <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
+            <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
+          </article>
+        );
+      })}
+      {tab === "raw" && needsReview.length > 1 ? (
+        <button className="text-btn" type="button" onClick={() => { for (const clip of needsReview) void approve(clip); }}>Approve all that are ready</button>
+      ) : null}
       {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => { setGone((ids) => [...ids, confirming.id]); void deletePlay(confirming); }} onNo={() => setConfirming(null)} /> : null}
     </main>
   );
