@@ -23,7 +23,10 @@ export async function GET(request: Request) {
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=60",
   };
-  if (download) shared["Content-Disposition"] = `attachment; filename="${download.replace(/"/g, "")}"`;
+  if (download) {
+    const named = download === "1" ? url.searchParams.get("name") || "pancake.mp4" : download;
+    shared["Content-Disposition"] = `attachment; filename="${named.replace(/"/g, "")}"`;
+  }
   if (range) {
     const match = /bytes=(\d+)-(\d*)/.exec(range);
     if (!match) return new Response(null, { status: 416 });

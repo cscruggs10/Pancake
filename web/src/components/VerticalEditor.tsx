@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ClipDTO } from "@/lib/types";
+import { withFrameHint } from "./ClipMedia";
 
 type Frame = { t: number; x: number; preset: string };
 
@@ -59,7 +60,7 @@ export default function VerticalEditor({ clip, videoWidth, upscaleEnabled = fals
       <p className="sub">9:16, 1080×1920. Drag the window, or pick left, center, or right for each keyframe. About 810 pixels of the source follow the play, over a lightened blur, with one score strip at the bottom.</p>
       {clip.rawUrl ? (
         <div className="video-wrap" onPointerDown={drag} onPointerMove={(event) => event.buttons === 1 && drag(event)}>
-          <video src={clip.rawUrl} controls playsInline />
+          <video className="clip-player" src={withFrameHint(clip.rawUrl)} poster={clip.posterUrl || clip.thumbUrl || undefined} controls playsInline preload="metadata" />
           <div className="crop-box" style={{ left: `${leftPct}%`, width: `${widthPct}%` }} />
         </div>
       ) : null}

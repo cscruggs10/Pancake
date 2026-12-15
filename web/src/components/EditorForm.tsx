@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ClipDTO } from "@/lib/types";
+import { ClipPlayer } from "./ClipMedia";
 
 export function EditorForm({ clip }: { clip: ClipDTO }) {
   const router = useRouter();
@@ -29,7 +30,7 @@ export function EditorForm({ clip }: { clip: ClipDTO }) {
       <a href={`/app/clips/${clip.id}`}>Back</a>
       <h1>Edit</h1>
       <p className="sub">Trim stays on the raw nudge. This pass picks the frame, the score strip, and a caption.</p>
-      {clip.rawUrl ? <video src={clip.rawUrl} controls playsInline style={{ width: "100%", borderRadius: 16 }} /> : null}
+      <ClipPlayer src={clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
       <section className="card">
         <div className="chips">
           <button type="button" className={aspect === "vertical" ? "chip on" : "chip"} onClick={() => setAspect("vertical")}>9:16</button>

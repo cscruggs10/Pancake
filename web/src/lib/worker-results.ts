@@ -20,7 +20,8 @@ export async function applyComplete(job: Job, result: Record<string, unknown>) {
   else if (job.type === "render_edit") await finishEdit(job, result);
   else if (job.type === "release_game") {
     /* The worker already deleted its local copy. The server file, if any, is purged below. */
-  } else if (job.type === "preview_frames") await finishPreviewFrames(job, result);
+  }   else if (job.type === "preview_frames") await finishPreviewFrames(job, result);
+  else if (job.type === "clip_poster") await finishPoster(job, result);
   else throw new Error(`Unknown job ${job.type}`);
   await prisma.job.update({
     where: { id: job.id },
@@ -159,6 +160,7 @@ async function finishClips(job: Job, result: Record<string, unknown>) {
         contextEnd: row.contextEnd == null ? null : Number(row.contextEnd),
         rawKey: (row.rawKey as string | null) ?? null,
         thumbKey: (row.thumbKey as string | null) ?? null,
+        ...(typeof row.posterKey === "string" ? { posterKey: row.posterKey } : {}),
         error: (row.error as string | null) ?? null,
         ...stageFields(clip.stage, row),
       },
@@ -181,6 +183,19 @@ function stageFields(current: string, row: Record<string, unknown>) {
   };
 }
 
+async function finishPoster(job: Job, result: Record<string, unknown>) {
+  if (!job.clipId || typeof result.posterKey !== "string") return;
+  const clip = await prisma.clip.findFirst({ where: { id: job.clipId, deletedAt: null } });
+  if (!clip) return;
+  await prisma.clip.update({
+    where: { id: clip.id },
+    data: {
+      posterKey: result.posterKey,
+      thumbKey: typeof result.thumbKey === "string" ? result.thumbKey : result.posterKey,
+    },
+  });
+}
+
 async function finishRender(job: Job, result: Record<string, unknown>) {
   const clip = await prisma.clip.findUnique({ where: { id: job.clipId! } });
   const locked = clip && ["approved", "editing", "ready_to_post", "posted", "rejected"].includes(clip.stage);
@@ -190,7 +205,8 @@ async function finishRender(job: Job, result: Record<string, unknown>) {
       status: "ready",
       stage: clip && locked ? clip.stage : "raw",
       rawKey: String(result.rawKey),
-      thumbKey: String(result.thumbKey),
+      thumbKey: typeof result.thumbKey === "string" ? result.thumbKey : null,
+      ...(typeof result.posterKey === "string" ? { posterKey: result.posterKey } : {}),
       startSec: Number(result.startSec),
       endSec: Number(result.endSec),
       error: null,

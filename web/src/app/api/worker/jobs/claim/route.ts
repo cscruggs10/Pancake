@@ -13,6 +13,10 @@ export async function POST(request: Request) {
   const payload = { ...(job.payload as Record<string, unknown>) };
   let videoUrl: string | null = null;
   if (game?.videoKey) videoUrl = await signedGet(game.videoKey, 6 * 3600);
+  if (job.type === "clip_poster" && job.clipId) {
+    const clip = await prisma.clip.findUnique({ where: { id: job.clipId } });
+    if (clip?.rawKey && !clip.deletedAt) payload.clipUrl = await signedGet(clip.rawKey, 6 * 3600);
+  }
   if (job.type === "export_mov" && typeof payload.sourceKey === "string") {
     payload.sourceUrl = await signedGet(payload.sourceKey, 6 * 3600);
   } else if (game?.sourceUrl && typeof payload.sourceUrl !== "string") {

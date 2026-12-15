@@ -7,6 +7,7 @@ import { AddPlaySheet, type PlaySeed } from "./AddPlaySheet";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { LiveLogger } from "./LiveLogger";
 import { PancakeBot } from "./PancakeBot";
+import { ClipThumb } from "./ClipMedia";
 import { ScoreboardMark } from "./ScoreboardMark";
 
 const DONE_COPY =
@@ -142,6 +143,7 @@ export function GameScreen({
   function playRows(rows: ClipDTO[]) {
     return rows.map((clip) => (
       <div className="play-row" key={clip.id}>
+        <ClipThumb clip={clip} />
         <div className="meta">
           <b>{clip.status === "ready" || clip.status === "suggested" ? "Found" : clip.status === "not_found" ? `Couldn't find set ${clip.setNumber}, ${clip.scoreFor}-${clip.scoreAgainst} yet` : `Pancake is finding set ${clip.setNumber}, ${clip.scoreFor}–${clip.scoreAgainst}`}</b>
           <span>{actionLabel(clip.actionLabel)} · {clip.statusLabel}</span>

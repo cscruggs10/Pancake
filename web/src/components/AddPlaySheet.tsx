@@ -100,6 +100,26 @@ export function AddPlaySheet({
     setAdded("Deleted. Fix the score, then save.");
   }
 
+  async function done() {
+    if (editing) {
+      onClose();
+      return;
+    }
+    const now = new Date().toISOString();
+    const saved = await save([{
+      clientId: crypto.randomUUID(),
+      setNumber,
+      scoreFor: us,
+      scoreAgainst: them,
+      actionLabel: action,
+      note: note.trim() || null,
+      wallClock: now,
+      updatedAt: now,
+    }]);
+    if (!saved) return;
+    onClose();
+  }
+
   async function saveEdited() {
     const now = new Date().toISOString();
     if (!editing) {
@@ -138,7 +158,7 @@ export function AddPlaySheet({
     <div className="play-sheet" role="dialog" aria-label="Add a play">
       <div className="play-sheet-bar">
         <h1>{editing ? "Edit play" : "Add a play"}</h1>
-        <button className="btn btn-ghost" type="button" onClick={onClose}>Done</button>
+        <button className="btn btn-ghost" type="button" disabled={pending} onClick={() => void done()}>Done</button>
       </div>
       <p className="sub">Same as during the game. Tap a skill, then who won. Add as many as you need.</p>
       {error ? <p className="error">{error}</p> : null}
@@ -170,7 +190,7 @@ export function AddPlaySheet({
         </div>
         <div className="chips" style={{ marginTop: 10 }}>
           {ACTIONS.map((item) => (
-            <button key={item.id} type="button" className={action === item.id ? "chip on" : "chip"} disabled={pending} onClick={() => { setAction(item.id); if (!editing && !seed) void logPlay(item.id); }}>{item.label}</button>
+            <button key={item.id} type="button" className={action === item.id ? "chip on" : "chip"} disabled={pending} onClick={() => setAction(item.id)}>{item.label}</button>
           ))}
         </div>
         {editing || seed ? <button className="btn btn-court btn-block" type="button" disabled={pending} onClick={() => void saveEdited()}>{editing ? "Save play" : "Save this play"}</button> : null}

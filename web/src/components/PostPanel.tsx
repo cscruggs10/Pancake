@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PROVIDERS, actionLabel } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
+import { ClipPlayer } from "./ClipMedia";
 
 export function PostPanel({ clip, version }: { clip: ClipDTO | null; version: "raw" | "edit" }) {
   if (!clip) {
@@ -55,7 +56,7 @@ function Poster({ clip, version }: { clip: ClipDTO; version: "raw" | "edit" }) {
     <main className="page">
       <h1>Post</h1>
       <p className="sub">{actionLabel(clip.actionLabel)} · Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {stage}</p>
-      {url ? <video src={url} controls playsInline style={{ width: "100%", borderRadius: 16 }} /> : <p className="banner">Pancake is still finishing this version.</p>}
+      {url ? <ClipPlayer src={url} poster={clip.posterUrl || clip.thumbUrl} /> : <p className="banner">Pancake is still finishing this version.</p>}
       <div className="chips">
         {PROVIDERS.map((provider) => (
           <button key={provider.id} type="button" className={providers.includes(provider.id) ? "chip on" : "chip"} onClick={() => setProviders((current) => current.includes(provider.id) ? current.filter((item) => item !== provider.id) : [...current, provider.id])}>{provider.label}</button>

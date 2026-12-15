@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { actionLabel } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
+import { ClipPlayer } from "./ClipMedia";
 
 function formatOffset(seconds: number) {
   const abs = Math.abs(seconds);
@@ -66,7 +67,7 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
       <p className="sub">{actionLabel(clip.actionLabel)} · {clip.stage === "suggested" ? "Check the score" : "Raw"}</p>
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}
       {message ? <p className="note">{message}</p> : null}
-      {clip.rawUrl ? <video key={clip.rawUrl} src={clip.rawUrl} controls playsInline style={{ width: "100%", borderRadius: 16 }} /> : null}
+      <ClipPlayer src={clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
       {clip.stage === "suggested" || clip.status === "suggested" ? (
         <button className="btn btn-court btn-block" type="button" onClick={() => act("accept")}>
           {clip.matchKind === "previous" ? `Yes, use ${clip.matchedFor}–${clip.matchedAgainst}` : `Use ${clip.matchedFor}–${clip.matchedAgainst}`}

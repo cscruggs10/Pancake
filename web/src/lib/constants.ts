@@ -113,6 +113,10 @@ export function youtubeId(url: string) {
   return null;
 }
 
+export function phoneFileName(clip: { setNumber: number; scoreFor: number; scoreAgainst: number; actionLabel: string | null }) {
+  return `Set ${clip.setNumber} ${clip.scoreFor}-${clip.scoreAgainst} ${actionLabel(clip.actionLabel)}.mp4`;
+}
+
 export function safeName(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "clip";
 }

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from worker.api import Api
-from worker.clip import cut_clip, probe, remux_mov, thumbnail
+from worker.clip import cut_clip, poster_moment, probe, remux_mov, thumbnail
 from worker.locate import hint_seconds, locate_play
 from worker.render_vertical import render_vertical
 from worker.scoreboard import Reading, detect_scoreboard, sample_video, smooth_readings
@@ -89,6 +89,7 @@ def run_job(api: Api, job: dict) -> None:
         "export_mov": _export_mov,
         "release_game": _release,
         "preview_frames": _preview_frames,
+        "clip_poster": _clip_poster,
     }
     handler = handlers.get(kind)
     if not handler:
@@ -353,15 +354,41 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
                 raw = tmp / f"{clip['id']}.mp4"
                 thumb = tmp / f"{clip['id']}.jpg"
                 cut_clip(str(src), str(raw), found["startSec"], found["endSec"])
-                thumbnail(str(raw), str(thumb), max(0.1, (found["endSec"] - found["startSec"]) / 2))
+                thumbnail(str(raw), str(thumb), poster_moment(found["endSec"] - found["startSec"]))
                 raw_key = f"{family}/{game_id}/clips/{clip['id']}/raw.mp4"
-                thumb_key = f"{family}/{game_id}/clips/{clip['id']}/thumb.jpg"
+                poster_key = f"{family}/{game_id}/clips/{clip['id']}/poster.jpg"
                 api.upload(str(raw), raw_key, "video/mp4")
-                api.upload(str(thumb), thumb_key, "image/jpeg")
+                api.upload(str(thumb), poster_key, "image/jpeg")
                 result["rawKey"] = raw_key
-                result["thumbKey"] = thumb_key
+                result["posterKey"] = poster_key
+                result["thumbKey"] = poster_key
             results.append(result)
         api.complete(job["id"], {"clips": results})
+    except Cancelled:
+        return
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _clip_poster(api: Api, job: dict) -> None:
+    """Backfill a poster from the clip file already stored. A missing file is skipped quietly."""
+    payload = job.get("payload") or {}
+    url = payload.get("clipUrl")
+    if not url:
+        print(f"clip {job.get('clipId')} has no file for a poster, skipping", flush=True)
+        api.complete(job["id"], {"skipped": True})
+        return
+    tmp = Path(tempfile.mkdtemp(prefix="pancake-poster-"))
+    try:
+        src = tmp / "clip.mp4"
+        _check(api, job, 20, "Grabbing a poster frame")
+        api.download(str(url), str(src))
+        meta = probe(str(src))
+        poster = tmp / "poster.jpg"
+        thumbnail(str(src), str(poster), poster_moment(float(meta.get("duration") or 0)))
+        key = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/poster.jpg"
+        api.upload(str(poster), key, "image/jpeg")
+        api.complete(job["id"], {"posterKey": key, "thumbKey": key})
     except Cancelled:
         return
     finally:
@@ -379,13 +406,13 @@ def _render_clip(api: Api, job: dict) -> None:
         thumb = tmp / "thumb.jpg"
         start, end = float(payload["startSec"]), float(payload["endSec"])
         cut_clip(str(src), str(raw), start, end)
-        thumbnail(str(raw), str(thumb), max(0.1, (end - start) / 2))
+        thumbnail(str(raw), str(thumb), poster_moment(end - start))
         family, game_id, clip_id = job["familyId"], job["gameId"], job["clipId"]
         raw_key = f"{family}/{game_id}/clips/{clip_id}/raw.mp4"
-        thumb_key = f"{family}/{game_id}/clips/{clip_id}/thumb.jpg"
+        poster_key = f"{family}/{game_id}/clips/{clip_id}/poster.jpg"
         api.upload(str(raw), raw_key, "video/mp4")
-        api.upload(str(thumb), thumb_key, "image/jpeg")
-        api.complete(job["id"], {"clipId": clip_id, "rawKey": raw_key, "thumbKey": thumb_key, "startSec": start, "endSec": end})
+        api.upload(str(thumb), poster_key, "image/jpeg")
+        api.complete(job["id"], {"clipId": clip_id, "rawKey": raw_key, "posterKey": poster_key, "thumbKey": poster_key, "startSec": start, "endSec": end})
     except Cancelled:
         return
     finally:

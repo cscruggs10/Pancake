@@ -34,7 +34,11 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
   function stageOf(clip: ClipDTO) {
     return stages[clip.id] || clip.stage;
   }
-  const rows = clips.filter((clip) => !gone.includes(clip.id) && (tab === "raw" ? ["raw", "suggested"].includes(clip.stage) || (clip.status === "rendering" && clip.stage === "raw") || clip.status === "not_found" : isApprovedClip(clip) || stageOf(clip) === "approved"));
+  const rows = clips.filter((clip) => {
+    if (gone.includes(clip.id) || clip.stage === "rejected") return false;
+    if (tab === "approved") return isApprovedClip(clip) || stageOf(clip) === "approved";
+    return !isApprovedClip(clip);
+  });
 
   async function approve(clip: ClipDTO) {
     setApproving(clip.id);

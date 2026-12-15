@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROVIDERS } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
+import { ClipPlayer } from "./ClipMedia";
 
 export default function ClipReview({ clip: initial }: { clip: ClipDTO }) {
   const router = useRouter();
@@ -93,11 +94,7 @@ export default function ClipReview({ clip: initial }: { clip: ClipDTO }) {
           <button className="btn btn-danger btn-block" type="button" onClick={() => act("cancel")} style={{ marginTop: 8 }}>Remove</button>
         </div>
       ) : null}
-      {clip.rawUrl ? (
-        <div className="video-wrap">
-          <video key={clip.rawUrl} src={clip.rawUrl} controls playsInline />
-        </div>
-      ) : null}
+      <ClipPlayer src={clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
       {clip.startSec != null && clip.status !== "suggested" ? (
         <section className="card">
           <h2>Nudge the edges</h2>

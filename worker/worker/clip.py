@@ -25,6 +25,15 @@ def cut_clip(src: str, dest: str, start: float, end: float) -> None:
     )
 
 
+def poster_moment(duration: float) -> float:
+    """A frame about 1.5s into the clip, or the middle when the clip is shorter."""
+    if duration <= 0.4:
+        return 0.1
+    if duration < 3:
+        return max(0.1, duration / 2)
+    return 1.5
+
+
 def thumbnail(src: str, dest: str, at: float) -> None:
     Path(dest).parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(

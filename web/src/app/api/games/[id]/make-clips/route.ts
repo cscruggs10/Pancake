@@ -19,6 +19,7 @@ async function resetForNewVideo(gameId: string) {
       reviewStatus: "pending",
       rawKey: null,
       thumbKey: null,
+      posterKey: null,
       matchKind: null,
       matchNote: null,
       matchedFor: null,

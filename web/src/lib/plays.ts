@@ -60,6 +60,7 @@ async function wipeClipFiles(clipId: string) {
   await cancelClipJobs(clipId);
   await removeKey(clip.rawKey);
   await removeKey(clip.thumbKey);
+  await removeKey(clip.posterKey);
   await removeKey(clip.editKey);
   for (const output of clip.outputs) await removeKey(output.storageKey);
   if (clip.outputs.length) await prisma.output.deleteMany({ where: { clipId } });
@@ -147,6 +148,7 @@ export async function syncPlays(user: User, gameId: string, incoming: Partial<Pl
               reviewStatus: "pending",
               rawKey: null,
               thumbKey: null,
+              posterKey: null,
               editKey: null,
               matchKind: null,
               matchNote: null,

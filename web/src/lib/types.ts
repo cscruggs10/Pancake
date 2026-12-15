@@ -62,6 +62,8 @@ export type ClipDTO = {
   editUrl: string | null;
   rawUrl: string | null;
   thumbUrl: string | null;
+  posterUrl: string | null;
+  downloadUrl: string | null;
   downloadName: string;
   outputs: OutputDTO[];
 };
