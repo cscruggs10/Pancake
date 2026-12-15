@@ -15,6 +15,8 @@ export async function POST(request: Request) {
   if (game?.videoKey) videoUrl = await signedGet(game.videoKey, 6 * 3600);
   if (job.type === "export_mov" && typeof payload.sourceKey === "string") {
     payload.sourceUrl = await signedGet(payload.sourceKey, 6 * 3600);
+  } else if (game?.sourceUrl && typeof payload.sourceUrl !== "string") {
+    payload.sourceUrl = game.sourceUrl;
   }
   return json({
     job: {
@@ -26,6 +28,8 @@ export async function POST(request: Request) {
       outputId: job.outputId,
       payload,
       videoUrl,
+      sourceUrl: job.type === "export_mov" ? null : game?.sourceUrl ?? null,
+      sourceType: game?.sourceType ?? null,
     },
   });
 }

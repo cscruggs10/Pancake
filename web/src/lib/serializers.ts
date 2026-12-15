@@ -1,5 +1,6 @@
 import type { Clip, Game, Output, Player } from "@prisma/client";
 import { clipStatusLabel, safeName, statusLabel } from "./constants";
+import { hasFilm } from "./film";
 import { signedGet } from "./storage";
 import type { ClipDTO, GameDTO, OutputDTO, PlayerDTO } from "./types";
 
@@ -83,7 +84,7 @@ export async function toGame(game: Game & { player: Player }): Promise<GameDTO> 
     statusLabel: statusLabel(game.status),
     statusDetail: game.statusDetail,
     error: game.error,
-    hasVideo: Boolean(game.videoKey),
+    hasVideo: hasFilm(game),
     durationSec: game.durationSec,
     width: game.width,
     height: game.height,

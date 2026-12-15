@@ -59,11 +59,18 @@ export function statusLabel(status: string) {
       return "Preparing";
     case "ready":
       return "Ready";
+    case "finished":
+      return "Finished";
     case "failed":
       return "Failed";
     default:
       return status;
   }
+}
+
+export function canDeletePlay(clip: { status: string; rawUrl?: string | null }) {
+  if (clip.rawUrl) return false;
+  return clip.status === "logged" || clip.status === "queued" || clip.status === "failed";
 }
 
 export function clipStatusLabel(status: string) {

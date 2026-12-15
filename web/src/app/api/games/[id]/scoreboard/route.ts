@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { requireApiUser } from "@/lib/auth";
+import { hasFilm } from "@/lib/film";
 import { enqueue } from "@/lib/jobs";
 import { fail, json } from "@/lib/http";
 import { ownGame } from "@/lib/plays";
@@ -32,10 +33,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       scoreboardH: h,
       scoreboardAuto: false,
       teamSide,
-      ...(game.videoKey ? { status: "preparing", statusDetail: "Reading the scoreboard", error: null } : {}),
+      ...(hasFilm(game) ? { status: "preparing", statusDetail: "Reading the scoreboard", error: null } : {}),
     },
   });
-  if (game.videoKey) {
+  if (hasFilm(game)) {
     await prisma.job.updateMany({
       where: { gameId: id, type: "index_scoreboard", status: "queued" },
       data: { status: "cancelled" },

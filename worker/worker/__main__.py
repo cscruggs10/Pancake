@@ -33,7 +33,7 @@ def main() -> None:
             idle = min(idle + 1, 15)
             continue
         idle = 2
-        print(f"claimed {job['type']} {job['id']}", flush=True)
+        print(f"claimed {job['type']} {job['id']} game={job.get('gameId')} clip={job.get('clipId')}", flush=True)
         try:
             run_job(api, job)
         except Cancelled:

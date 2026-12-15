@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ACTIONS } from "@/lib/constants";
+import { ACTIONS, canDeletePlay } from "@/lib/constants";
 import { localPlays, saveLocal } from "@/lib/idb-plays";
 import { mergePlays } from "@/lib/play-merge";
 import type { ClipDTO, GameDTO, PlayInput } from "@/lib/types";
@@ -121,16 +121,23 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
   }
 
   async function remove(clientId: string) {
+    const clip = clips.find((row) => row.clientId === clientId);
+    if (clip && !canDeletePlay(clip)) return;
+    if (!window.confirm("Delete this play?")) return;
     const current = plays.find((row) => row.clientId === clientId);
     if (!current) return;
     const deleted = { ...current, gameId: game.id, deleted: true, pending: true, updatedAt: new Date().toISOString() };
     await saveLocal(deleted);
-    setPlays(plays.filter((row) => row.clientId !== clientId));
-    try { await flush([deleted]); } catch { setOffline(true); }
+    try {
+      await flush([deleted]);
+      setPlays((rows) => rows.filter((row) => row.clientId !== clientId));
+    } catch {
+      setOffline(true);
+    }
   }
 
   return (
-    <main className="page">
+    <main className="page has-add">
       <p className="eyebrow" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span>{game.playerName}</span>
         <a href="/app/help" aria-label="How to log">?</a>
@@ -189,7 +196,7 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
               <span>{new Date(play.wallClock).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{play.pending ? " · on this phone" : ""}</span>
             </div>
             <button className="icon-btn" type="button" onClick={() => { setEditing(play.clientId); setSetNumber(play.setNumber); setUs(play.scoreFor); setThem(play.scoreAgainst); setAction(play.actionLabel || "other"); setNote(play.note || ""); }}>Edit</button>
-            <button className="icon-btn" type="button" aria-label="Delete play" onClick={() => remove(play.clientId)}>✕</button>
+            {clips.find((row) => row.clientId === play.clientId && !canDeletePlay(row)) ? null : <button className="icon-btn" type="button" aria-label="Delete play" onClick={() => remove(play.clientId)}>✕</button>}
           </div>
         ))}
       </section>

@@ -239,10 +239,20 @@ export async function markNotFound(clipId: string) {
 export async function requeueGame(gameId: string) {
   const game = await prisma.game.findUnique({ where: { id: gameId } });
   if (!game) return null;
-  if (game.videoKey) {
-    await prisma.game.update({ where: { id: gameId }, data: { status: "preparing", error: null, statusDetail: "Pancake is looking again" } });
-    await enqueue({ type: "process_plays", familyId: game.familyId, gameId, payload: {} });
-    return { ok: true, mode: "process_plays" };
+  if (game.videoKey || game.sourceUrl) {
+    if (game.status === "ready" || game.durationSec) {
+      await prisma.game.update({ where: { id: gameId }, data: { status: "preparing", error: null, statusDetail: "Pancake is looking again" } });
+      await enqueue({ type: "process_plays", familyId: game.familyId, gameId, payload: {} });
+      return { ok: true, mode: "process_plays" };
+    }
+    await prisma.game.update({ where: { id: gameId }, data: { status: "submitted", error: null, statusDetail: "Pancake is getting the video again" } });
+    await enqueue({
+      type: "ingest",
+      familyId: game.familyId,
+      gameId,
+      payload: { sourceType: game.sourceType || "youtube", sourceUrl: game.sourceUrl, youtubeId: game.youtubeId },
+    });
+    return { ok: true, mode: "ingest" };
   }
   await prisma.game.update({ where: { id: gameId }, data: { status: "submitted", error: null, statusDetail: "Pancake is getting the video again" } });
   await enqueue({ type: "ingest", familyId: game.familyId, gameId, payload: { sourceType: game.sourceType || "youtube" } });

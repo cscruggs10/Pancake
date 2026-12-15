@@ -2,6 +2,7 @@ import type { Job } from "@prisma/client";
 import { prisma } from "./db";
 import { snapOffset } from "./constants";
 import { enqueue } from "./jobs";
+import { purgeIdleYoutubeOriginals } from "./purge-originals";
 
 type Scoreboard = { x: number; y: number; w: number; h: number; confidence?: number };
 
@@ -15,20 +16,27 @@ export async function applyComplete(job: Job, result: Record<string, unknown>) {
   else if (job.type === "render_vertical") await finishOutput(job, result);
   else if (job.type === "export_mov") await finishOutput(job, result);
   else if (job.type === "render_edit") await finishEdit(job, result);
-  else throw new Error(`Unknown job ${job.type}`);
+  else if (job.type === "release_game") {
+    /* The worker already deleted its local copy. The server file, if any, is purged below. */
+  } else throw new Error(`Unknown job ${job.type}`);
   await prisma.job.update({
     where: { id: job.id },
     data: { status: "done", progress: 100, message: "Done", finishedAt: new Date(), error: null },
+  });
+  await purgeIdleYoutubeOriginals().catch((error) => {
+    console.error("purge originals", error);
   });
 }
 
 async function finishIngest(job: Job, result: Record<string, unknown>) {
   const box = result.scoreboard as Scoreboard | null;
   const confident = Boolean(box && (box.confidence ?? 0) >= 0.55);
+  const local = result.videoLocal === true;
+  const videoKey = !local && typeof result.videoKey === "string" && result.videoKey.length > 0 ? result.videoKey : null;
   await prisma.game.update({
     where: { id: job.gameId! },
     data: {
-      videoKey: String(result.videoKey),
+      videoKey,
       previewKey: String(result.previewKey),
       durationSec: Number(result.durationSec),
       width: Number(result.width),

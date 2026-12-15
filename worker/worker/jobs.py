@@ -1,6 +1,7 @@
 """Run one claimed job. Temp files stay on the worker machine."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -12,6 +13,63 @@ from worker.clip import cut_clip, probe, remux_mov, thumbnail
 from worker.locate import hint_seconds, locate_play
 from worker.render_vertical import render_vertical
 from worker.scoreboard import Reading, detect_scoreboard, sample_video, smooth_readings
+
+CACHE = Path(os.environ.get("PANCAKE_CACHE", "/workspace/volleyball-agent/pancake-cache"))
+
+
+def _sources() -> dict:
+    path = CACHE / "sources.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def _remember_source(game_id: str, url: str) -> None:
+    CACHE.mkdir(parents=True, exist_ok=True)
+    data = _sources()
+    data[str(game_id)] = url
+    (CACHE / "sources.json").write_text(json.dumps(data))
+
+
+def get_source(api: Api, job: dict, dest: Path, server_url: str | None = None, source_url: str | None = None) -> None:
+    """Full game video lives on this box. Order: local cache, source link, then a legacy server copy."""
+    game_id = str(job.get("gameId") or "")
+    cached = CACHE / game_id / "original.mp4"
+    if cached.exists() and cached.stat().st_size > 0:
+        print(f"using cached full video for {game_id}", flush=True)
+        if dest.exists() or dest.is_symlink():
+            dest.unlink()
+        os.symlink(cached, dest)
+        return
+    payload = job.get("payload") or {}
+    url = source_url or payload.get("sourceUrl") or job.get("sourceUrl") or _sources().get(game_id)
+    if url:
+        print(f"downloading full video from source for {game_id}", flush=True)
+        _remember_source(game_id, str(url))
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        _ytdlp(str(url), cached)
+        if dest.exists() or dest.is_symlink():
+            dest.unlink()
+        os.symlink(cached, dest)
+        return
+    legacy = server_url or job.get("videoUrl")
+    if not legacy:
+        raise RuntimeError("No local copy and no source link for this game.")
+    print("falling back to server copy of the video", flush=True)
+    api.download(legacy, str(dest))
+
+
+def release_game(game_id: str) -> bool:
+    """Delete the cached full video. Called only after the family marks the game done."""
+    folder = CACHE / str(game_id)
+    if folder.exists():
+        shutil.rmtree(folder, ignore_errors=True)
+        print(f"released cached full video for {game_id}", flush=True)
+        return True
+    return False
+
+
+def _release(api: Api, job: dict) -> None:
+    release_game(job["gameId"])
+    api.complete(job["id"], {"released": True})
 
 
 class Cancelled(Exception):
@@ -29,6 +87,7 @@ def run_job(api: Api, job: dict) -> None:
         "render_vertical": _vertical,
         "render_edit": _edit,
         "export_mov": _export_mov,
+        "release_game": _release,
     }
     handler = handlers.get(kind)
     if not handler:
@@ -49,7 +108,8 @@ def _ingest(api: Api, job: dict) -> None:
         src = tmp / "original.mp4"
         _check(api, job, 5, "Retrieving video")
         if payload.get("sourceType") == "youtube":
-            _ytdlp(payload["sourceUrl"], src)
+            _remember_source(job["gameId"], payload["sourceUrl"])
+            get_source(api, job, src, source_url=payload["sourceUrl"])
         else:
             api.download(job["videoUrl"], str(src))
         meta = probe(str(src))
@@ -65,22 +125,25 @@ def _ingest(api: Api, job: dict) -> None:
         game_id = job["gameId"]
         video_key = f"{family}/{game_id}/original.mp4"
         preview_key = f"{family}/{game_id}/preview.jpg"
-        _check(api, job, 70, "Storing video")
-        api.upload(str(src), video_key, "video/mp4")
+        _check(api, job, 70, "Storing preview")
+        youtube = payload.get("sourceType") == "youtube"
+        if not youtube:
+            api.upload(str(src), video_key, "video/mp4")
         api.upload(str(preview), preview_key, "image/jpeg")
-        api.complete(
-            job["id"],
-            {
-                "videoKey": video_key,
-                "previewKey": preview_key,
-                "durationSec": meta["duration"],
-                "width": meta["width"],
-                "height": meta["height"],
-                "fps": meta["fps"],
-                "youtubeId": payload.get("youtubeId"),
-                "scoreboard": box,
-            },
-        )
+        result = {
+            "previewKey": preview_key,
+            "durationSec": meta["duration"],
+            "width": meta["width"],
+            "height": meta["height"],
+            "fps": meta["fps"],
+            "youtubeId": payload.get("youtubeId"),
+            "scoreboard": box,
+        }
+        if youtube:
+            result["videoLocal"] = True
+        else:
+            result["videoKey"] = video_key
+        api.complete(job["id"], result)
     except Cancelled:
         return
     finally:
@@ -111,7 +174,7 @@ def _index(api: Api, job: dict) -> None:
     try:
         src = tmp / "original.mp4"
         _check(api, job, 10, "Preparing")
-        api.download(job["videoUrl"], str(src))
+        get_source(api, job, src)
         readings = sample_video(str(src), payload["box"], step=1.0)
         stable = smooth_readings(readings)
         # Keep the raw samples so a miss can be debugged, but prefer stable rows
@@ -169,11 +232,9 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
     try:
         bundle = api.bundle(job["gameId"])
         game = bundle["game"]
-        if not game.get("videoUrl"):
-            raise RuntimeError("This game has no video yet.")
         src = tmp / "original.mp4"
         _check(api, job, 5, "Preparing clips")
-        api.download(game["videoUrl"], str(src))
+        get_source(api, job, src, server_url=game.get("videoUrl"), source_url=game.get("sourceUrl"))
         samples = _readings_from_bundle(bundle)
         clips = [clip for clip in bundle["clips"] if not clip.get("deletedAt")]
         anchor = _anchor(clips)
@@ -221,7 +282,7 @@ def _render_clip(api: Api, job: dict) -> None:
     try:
         src = tmp / "original.mp4"
         _check(api, job, 10, "Cutting clip")
-        api.download(job["videoUrl"], str(src))
+        get_source(api, job, src)
         raw = tmp / "raw.mp4"
         thumb = tmp / "thumb.jpg"
         start, end = float(payload["startSec"]), float(payload["endSec"])
@@ -244,7 +305,7 @@ def _vertical(api: Api, job: dict) -> None:
     tmp = Path(tempfile.mkdtemp(prefix="pancake-v-"))
     try:
         src = tmp / "original.mp4"
-        api.download(job["videoUrl"], str(src))
+        get_source(api, job, src)
         dest = tmp / "vertical.mp4"
         upscale = bool(payload.get("upscale")) and os.environ.get("UPSCALE_ENABLED") == "true"
 
@@ -280,7 +341,7 @@ def _edit(api: Api, job: dict) -> None:
     tmp = Path(tempfile.mkdtemp(prefix="pancake-edit-"))
     try:
         src = tmp / "original.mp4"
-        api.download(job["videoUrl"], str(src))
+        get_source(api, job, src)
         dest = tmp / "edit.mp4"
         start, end = float(payload["startSec"]), float(payload["endSec"])
         aspect = payload.get("aspect") or "vertical"

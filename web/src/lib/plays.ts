@@ -1,6 +1,7 @@
 import type { User } from "@prisma/client";
 import { ACTION_IDS } from "./constants";
 import { prisma } from "./db";
+import { clipsCanQueue } from "./film";
 import { enqueue } from "./jobs";
 import { removeKey } from "./storage";
 import type { PlayInput } from "./types";
@@ -73,12 +74,19 @@ export async function syncPlays(user: User, gameId: string, incoming: Partial<Pl
     (error as Error & { status?: number }).status = 404;
     throw error;
   }
+  if (game.status === "finished") {
+    throw new Error("This game is finished. Reopen it to add another play.");
+  }
   for (const raw of incoming) {
     const play = parsePlay(raw);
     const existing = await prisma.clip.findUnique({ where: { clientId: play.clientId } });
     if (existing && existing.familyId !== user.familyId) continue;
     if (play.deleted) {
-      if (existing && !existing.deletedAt) await removeClip(existing.id);
+      if (existing && !existing.deletedAt) {
+        const clipped = Boolean(existing.rawKey) || ["rendering", "finding", "ready", "suggested"].includes(existing.status);
+        if (clipped) throw new Error("That play is already clipped.");
+        await removeClip(existing.id);
+      }
       continue;
     }
     if (existing && existing.updatedAt > play.updatedAt) continue;
@@ -87,7 +95,7 @@ export async function syncPlays(user: User, gameId: string, incoming: Partial<Pl
       (existing.setNumber !== play.setNumber ||
         existing.scoreFor !== play.scoreFor ||
         existing.scoreAgainst !== play.scoreAgainst);
-    const videoReady = game.status === "ready" && Boolean(game.videoKey);
+    const videoReady = clipsCanQueue(game);
     if (!existing) {
       const created = await prisma.clip.create({
         data: {

@@ -20,6 +20,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       durationSec: game.durationSec,
       width: game.width,
       height: game.height,
+      sourceUrl: game.sourceUrl,
+      sourceType: game.sourceType,
       videoUrl: game.videoKey ? await signedGet(game.videoKey, 6 * 3600) : null,
       scoreboard:
         game.scoreboardX == null
