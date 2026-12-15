@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { actionLabel } from "@/lib/constants";
+import { DELETE_PLAY_CONFIRM, actionLabel } from "@/lib/constants";
 import type { ClipDTO, GameDTO } from "@/lib/types";
-import { AddPlaySheet } from "./AddPlaySheet";
+import { AddPlaySheet, type PlaySeed } from "./AddPlaySheet";
+import { DeleteConfirm } from "./DeleteConfirm";
 import { LiveLogger } from "./LiveLogger";
 import { PancakeBot } from "./PancakeBot";
 import { ScoreboardMark } from "./ScoreboardMark";
@@ -11,11 +12,24 @@ import { ScoreboardMark } from "./ScoreboardMark";
 const DONE_COPY =
   "This removes the full game video from Pancake's computer. Your clips stay. You can add more plays only after you reopen the game, and Pancake will download the video again from the link.";
 
-export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO; initialClips: ClipDTO[] }) {
+export function GameScreen({
+  initialGame,
+  initialClips,
+  initialSeed = null,
+  initialEditClientId = null,
+}: {
+  initialGame: GameDTO;
+  initialClips: ClipDTO[];
+  initialSeed?: PlaySeed | null;
+  initialEditClientId?: string | null;
+}) {
   const [game, setGame] = useState(initialGame);
   const [clips, setClips] = useState(initialClips);
   const [linkMode, setLinkMode] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [seed, setSeed] = useState<PlaySeed | null>(initialSeed);
+  const [editing, setEditing] = useState<ClipDTO | null>(initialClips.find((clip) => clip.clientId === initialEditClientId) || null);
+  const [adding, setAdding] = useState(Boolean(initialSeed || initialEditClientId));
+  const [confirming, setConfirming] = useState<ClipDTO | null>(null);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [box, setBox] = useState(() => startingBox(initialGame));
@@ -92,6 +106,52 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
 
   const canFinish = !finished && game.status !== "logging" && (game.hasVideo || working || game.status === "ready" || game.status === "failed");
 
+  async function deletePlay(clip: ClipDTO) {
+    setError("");
+    const now = new Date().toISOString();
+    const response = await fetch(`/api/games/${game.id}/plays`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        plays: [{
+          clientId: clip.clientId,
+          setNumber: clip.setNumber,
+          scoreFor: clip.scoreFor,
+          scoreAgainst: clip.scoreAgainst,
+          actionLabel: clip.actionLabel,
+          note: clip.note,
+          wallClock: clip.wallClock,
+          updatedAt: now,
+          deleted: true,
+        }],
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setError(data.error || "Could not delete that play.");
+      return;
+    }
+    setGame(data.game);
+    setClips(data.clips);
+    setConfirming(null);
+    setEditing(null);
+    setSeed({ setNumber: clip.setNumber, scoreFor: clip.scoreFor, scoreAgainst: clip.scoreAgainst, actionLabel: clip.actionLabel, note: clip.note });
+    setAdding(true);
+  }
+
+  function playRows(rows: ClipDTO[]) {
+    return rows.map((clip) => (
+      <div className="play-row" key={clip.id}>
+        <div className="meta">
+          <b>{clip.status === "ready" || clip.status === "suggested" ? "Found" : clip.status === "not_found" ? `Couldn't find set ${clip.setNumber}, ${clip.scoreFor}-${clip.scoreAgainst} yet` : `Pancake is finding set ${clip.setNumber}, ${clip.scoreFor}–${clip.scoreAgainst}`}</b>
+          <span>{actionLabel(clip.actionLabel)} · {clip.statusLabel}</span>
+        </div>
+        <button className="text-btn" type="button" onClick={() => { setEditing(clip); setSeed(null); setAdding(true); }}>Edit play</button>
+        <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
+      </div>
+    ));
+  }
+
   let body: ReactNode;
   const showBox = (game.awaitingScoreboard || marking) && Boolean(game.previewUrl);
 
@@ -121,14 +181,7 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
         <h1>{game.status === "ready" ? "Clips are in." : "Pancake is on it."}</h1>
         <p className="banner">{game.statusDetail || game.statusLabel}</p>
         {error ? <p className="error">{error}</p> : null}
-        {clips.map((clip) => (
-          <div className="play-row" key={clip.id}>
-            <div className="meta">
-              <b>{clip.status === "ready" || clip.status === "suggested" ? "Found" : `Pancake is finding set ${clip.setNumber}, ${clip.scoreFor}–${clip.scoreAgainst}`}</b>
-              <span>{actionLabel(clip.actionLabel)} · {clip.statusLabel}</span>
-            </div>
-          </div>
-        ))}
+        {playRows(clips)}
         {game.status === "ready" ? <a className="btn btn-court btn-block" href="/app/clips">Review raw clips</a> : <p className="note">{done} of {clips.length} plays placed.</p>}
         {game.previewUrl && game.status === "ready" ? (
           <button className="btn btn-ghost" type="button" onClick={() => setMarking(true)}>Adjust the scoreboard box</button>
@@ -180,6 +233,7 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
         <p className="sub">{game.teamName} vs {game.opponent}. The raw clips are ready to review.</p>
         {error ? <p className="error">{error}</p> : null}
         <a className="btn btn-court btn-block" href="/app/clips">Open raw clips</a>
+        {playRows(clips)}
         {game.previewUrl ? (
           <button className="btn btn-ghost" type="button" onClick={() => setMarking(true)}>Adjust the scoreboard box</button>
         ) : null}
@@ -194,8 +248,9 @@ export function GameScreen({ initialGame, initialClips }: { initialGame: GameDTO
     <>
       {game.awaitingScoreboard || marking ? <div className="score-banner" role="status">Mark the scoreboard so we can find your plays</div> : null}
       {body}
-      {finished || adding || showBox ? null : <button className="add-play-bar btn btn-primary" type="button" onClick={() => setAdding(true)}>Add a play</button>}
-      {adding ? <AddPlaySheet game={game} clips={clips} onSaved={(nextGame, nextClips) => { setGame(nextGame); setClips(nextClips); }} onClose={() => setAdding(false)} /> : null}
+      {finished || adding || showBox ? null : <button className="add-play-bar btn btn-primary" type="button" onClick={() => { setSeed(null); setEditing(null); setAdding(true); }}>Add a play</button>}
+      {adding ? <AddPlaySheet game={game} clips={clips} seed={seed} editing={editing} onSaved={(nextGame, nextClips) => { setGame(nextGame); setClips(nextClips); }} onClose={() => { setAdding(false); setSeed(null); setEditing(null); }} /> : null}
+      {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => void deletePlay(confirming)} onNo={() => setConfirming(null)} /> : null}
     </>
   );
 }

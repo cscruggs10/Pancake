@@ -1,29 +1,39 @@
 "use client";
 
 import { useState } from "react";
-import { ACTIONS, actionLabel, canDeletePlay } from "@/lib/constants";
+import { ACTIONS, DELETE_PLAY_CONFIRM, actionLabel } from "@/lib/constants";
 import type { ClipDTO, GameDTO } from "@/lib/types";
+import { DeleteConfirm } from "./DeleteConfirm";
+
+export type PlaySeed = { setNumber: number; scoreFor: number; scoreAgainst: number; actionLabel: string | null; note: string | null; clientId?: string };
 
 export function AddPlaySheet({
   game,
   clips,
+  seed,
+  editing,
   onSaved,
   onClose,
 }: {
   game: GameDTO;
   clips: ClipDTO[];
+  seed?: PlaySeed | null;
+  editing?: ClipDTO | null;
   onSaved: (game: GameDTO, clips: ClipDTO[]) => void;
   onClose: () => void;
 }) {
+  const start = editing || seed;
   const last = clips.at(-1);
-  const [setNumber, setSetNumber] = useState(last?.setNumber || 1);
-  const [us, setUs] = useState(last?.scoreFor || 0);
-  const [them, setThem] = useState(last?.scoreAgainst || 0);
-  const [note, setNote] = useState("");
+  const [setNumber, setSetNumber] = useState(start?.setNumber || last?.setNumber || 1);
+  const [us, setUs] = useState(start?.scoreFor ?? last?.scoreFor ?? 0);
+  const [them, setThem] = useState(start?.scoreAgainst ?? last?.scoreAgainst ?? 0);
+  const [action, setAction] = useState(start?.actionLabel || "kill");
+  const [note, setNote] = useState(start?.note || "");
   const [askWinner, setAskWinner] = useState(false);
   const [added, setAdded] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState<ClipDTO | null>(null);
 
   async function save(plays: object[]) {
     setError("");
@@ -68,10 +78,8 @@ export function AddPlaySheet({
   }
 
   async function remove(clip: ClipDTO) {
-    if (!canDeletePlay(clip)) return;
-    if (!window.confirm("Delete this play?")) return;
     const now = new Date().toISOString();
-    await save([{
+    const saved = await save([{
       clientId: clip.clientId,
       setNumber: clip.setNumber,
       scoreFor: clip.scoreFor,
@@ -82,14 +90,54 @@ export function AddPlaySheet({
       updatedAt: now,
       deleted: true,
     }]);
+    if (!saved) return;
+    setSetNumber(clip.setNumber);
+    setUs(clip.scoreFor);
+    setThem(clip.scoreAgainst);
+    setAction(clip.actionLabel || "kill");
+    setNote(clip.note || "");
+    setConfirming(null);
+    setAdded("Deleted. Fix the score, then save.");
   }
 
-  const openPlays = clips.filter(canDeletePlay);
+  async function saveEdited() {
+    const now = new Date().toISOString();
+    if (!editing) {
+      await logPlay(action);
+      return;
+    }
+    const saved = await save([
+      {
+        clientId: editing.clientId,
+        setNumber: editing.setNumber,
+        scoreFor: editing.scoreFor,
+        scoreAgainst: editing.scoreAgainst,
+        actionLabel: editing.actionLabel,
+        note: editing.note,
+        wallClock: editing.wallClock,
+        updatedAt: now,
+        deleted: true,
+      },
+      {
+        clientId: crypto.randomUUID(),
+        setNumber,
+        scoreFor: us,
+        scoreAgainst: them,
+        actionLabel: action,
+        note: note.trim() || null,
+        wallClock: now,
+        updatedAt: now,
+      },
+    ]);
+    if (saved) onClose();
+  }
+
+  const openPlays = clips;
 
   return (
     <div className="play-sheet" role="dialog" aria-label="Add a play">
       <div className="play-sheet-bar">
-        <h1>Add a play</h1>
+        <h1>{editing ? "Edit play" : "Add a play"}</h1>
         <button className="btn btn-ghost" type="button" onClick={onClose}>Done</button>
       </div>
       <p className="sub">Same as during the game. Tap a skill, then who won. Add as many as you need.</p>
@@ -101,7 +149,7 @@ export function AddPlaySheet({
             <button key={set} type="button" className={setNumber === set ? "set-pill on" : "set-pill"} onClick={() => setSetNumber(set)}>{set}</button>
           ))}
         </div>
-        <p className="note" style={{ marginTop: 10 }}>Score at the serve</p>
+        <p className="note" style={{ marginTop: 10 }}>Score on the board. Either order is fine, like 22–17 or 17–22.</p>
         <div className="score-grid">
           <div className="score-side">
             <strong>Us</strong>
@@ -122,9 +170,10 @@ export function AddPlaySheet({
         </div>
         <div className="chips" style={{ marginTop: 10 }}>
           {ACTIONS.map((item) => (
-            <button key={item.id} type="button" className="chip" disabled={pending} onClick={() => logPlay(item.id)}>{item.label}</button>
+            <button key={item.id} type="button" className={action === item.id ? "chip on" : "chip"} disabled={pending} onClick={() => { setAction(item.id); if (!editing && !seed) void logPlay(item.id); }}>{item.label}</button>
           ))}
         </div>
+        {editing || seed ? <button className="btn btn-court btn-block" type="button" disabled={pending} onClick={() => void saveEdited()}>{editing ? "Save play" : "Save this play"}</button> : null}
         <label className="field"><span>Note, optional</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} /></label>
         {askWinner ? (
           <div className="who-won">
@@ -136,18 +185,19 @@ export function AddPlaySheet({
       </section>
       {openPlays.length ? (
         <section className="card">
-          <h2>Not clipped yet</h2>
+          <h2>Plays</h2>
           {openPlays.map((clip) => (
             <div className="play-row" key={clip.id}>
               <div className="meta">
                 <b>Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {actionLabel(clip.actionLabel)}</b>
                 {clip.note ? <span>{clip.note}</span> : null}
               </div>
-              <button className="icon-btn" type="button" aria-label="Delete play" onClick={() => remove(clip)}>✕</button>
+              <button className="icon-btn" type="button" aria-label="Delete play" onClick={() => setConfirming(clip)}>Delete</button>
             </div>
           ))}
         </section>
       ) : null}
+      {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => void remove(confirming)} onNo={() => setConfirming(null)} /> : null}
     </div>
   );
 }

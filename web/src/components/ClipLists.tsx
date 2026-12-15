@@ -1,7 +1,10 @@
 "use client";
 
-import { actionLabel } from "@/lib/constants";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { DELETE_PLAY_CONFIRM, actionLabel } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
+import { DeleteConfirm } from "./DeleteConfirm";
 import { PancakeBot } from "./PancakeBot";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -23,7 +26,19 @@ export function isApprovedClip(clip: ClipDTO) {
 }
 
 export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: string })[]; tab: "raw" | "approved" }) {
-  const rows = clips.filter((clip) => (tab === "raw" ? ["raw", "suggested"].includes(clip.stage) || (clip.status === "rendering" && clip.stage === "raw") : isApprovedClip(clip)));
+  const router = useRouter();
+  const [confirming, setConfirming] = useState<ClipDTO | null>(null);
+  const [gone, setGone] = useState<string[]>([]);
+  const rows = clips.filter((clip) => !gone.includes(clip.id) && (tab === "raw" ? ["raw", "suggested"].includes(clip.stage) || (clip.status === "rendering" && clip.stage === "raw") || clip.status === "not_found" : isApprovedClip(clip)));
+
+  async function deletePlay(clip: ClipDTO) {
+    const response = await fetch(`/api/clips/${clip.id}`, { method: "DELETE" });
+    if (!response.ok) return;
+    const params = new URLSearchParams({ add: "1", set: String(clip.setNumber), us: String(clip.scoreFor), them: String(clip.scoreAgainst), action: clip.actionLabel || "" });
+    if (clip.note) params.set("note", clip.note);
+    router.push(`/app/games/${clip.gameId}?${params}`);
+  }
+
   return (
     <main className="page">
       <h1>Clips</h1>
@@ -38,11 +53,16 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
         </section>
       ) : null}
       {rows.map((clip) => (
-        <a className="card" key={clip.id} href={tab === "approved" ? `/app/clips/${clip.id}` : `/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
-          <b>{clip.playerName} · Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {actionLabel(clip.actionLabel)}</b>
-          <p className="note">{STAGE_LABEL[clip.stage] || clip.statusLabel}</p>
-        </a>
+        <article className="card" key={clip.id}>
+          <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
+            <b>{clip.playerName} · Set {clip.setNumber} · {clip.scoreFor}–{clip.scoreAgainst} · {actionLabel(clip.actionLabel)}</b>
+            <p className="note">{STAGE_LABEL[clip.stage] || clip.statusLabel}</p>
+          </a>
+          <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
+          <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
+        </article>
       ))}
+      {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => { setGone((ids) => [...ids, confirming.id]); void deletePlay(confirming); }} onNo={() => setConfirming(null)} /> : null}
     </main>
   );
 }

@@ -377,6 +377,8 @@ nextjs-portal { display: none !important; }
 .draw-handle-s { left: calc(50% - 22px); bottom: -22px; }
 .draw-handle-sw { left: -22px; bottom: -22px; }
 .draw-handle-w { left: -22px; top: calc(50% - 22px); }
+.confirm-pop { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); background: #fffdf8; border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+.confirm-pop p { margin: 0 0 12px; font-weight: 800; }
 .frame-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .frame-nav button { flex: 1; min-height: 48px; }
 .frame-nav span { min-width: 92px; text-align: center; font-weight: 800; font-size: 0.85rem; }

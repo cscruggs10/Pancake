@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ACTIONS, canDeletePlay } from "@/lib/constants";
+import { ACTIONS, DELETE_PLAY_CONFIRM, actionLabel } from "@/lib/constants";
 import { localPlays, saveLocal } from "@/lib/idb-plays";
 import { mergePlays } from "@/lib/play-merge";
 import type { ClipDTO, GameDTO, PlayInput } from "@/lib/types";
-import { actionLabel } from "@/lib/constants";
+import { DeleteConfirm } from "./DeleteConfirm";
 
 function toPlay(clip: ClipDTO): PlayInput {
   return {
@@ -31,6 +31,7 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [askWinner, setAskWinner] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const newest = useMemo(() => [...plays].sort((a, b) => b.wallClock.localeCompare(a.wallClock)), [plays]);
   const scoreKey = `pancake-serve-${game.id}`;
 
@@ -121,13 +122,16 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
   }
 
   async function remove(clientId: string) {
-    const clip = clips.find((row) => row.clientId === clientId);
-    if (clip && !canDeletePlay(clip)) return;
-    if (!window.confirm("Delete this play?")) return;
     const current = plays.find((row) => row.clientId === clientId);
     if (!current) return;
     const deleted = { ...current, gameId: game.id, deleted: true, pending: true, updatedAt: new Date().toISOString() };
     await saveLocal(deleted);
+    setSetNumber(current.setNumber);
+    setUs(current.scoreFor);
+    setThem(current.scoreAgainst);
+    setAction(current.actionLabel || "kill");
+    setNote(current.note || "");
+    setConfirming(null);
     try {
       await flush([deleted]);
       setPlays((rows) => rows.filter((row) => row.clientId !== clientId));
@@ -151,7 +155,7 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
             <button key={set} type="button" className={setNumber === set ? "set-pill on" : "set-pill"} onClick={() => { setSetNumber(set); rememberBoard(set, us, them); }}>{set}</button>
           ))}
         </div>
-        <p className="note" style={{ marginTop: 10 }}>Score at the serve</p>
+        <p className="note" style={{ marginTop: 10 }}>Score on the board. Either order is fine, like 22–17 or 17–22.</p>
         <div className="score-grid">
           <div className="score-side">
             <strong>Us</strong>
@@ -196,11 +200,12 @@ export function LiveLogger({ game, clips, onAddLink }: { game: GameDTO; clips: C
               <span>{new Date(play.wallClock).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{play.pending ? " · on this phone" : ""}</span>
             </div>
             <button className="icon-btn" type="button" onClick={() => { setEditing(play.clientId); setSetNumber(play.setNumber); setUs(play.scoreFor); setThem(play.scoreAgainst); setAction(play.actionLabel || "other"); setNote(play.note || ""); }}>Edit</button>
-            {clips.find((row) => row.clientId === play.clientId && !canDeletePlay(row)) ? null : <button className="icon-btn" type="button" aria-label="Delete play" onClick={() => remove(play.clientId)}>✕</button>}
+            <button className="icon-btn" type="button" aria-label="Delete play" onClick={() => setConfirming(play.clientId)}>Delete</button>
           </div>
         ))}
       </section>
       <button className="btn btn-primary btn-block" type="button" onClick={onAddLink}>Add video link</button>
+      {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => void remove(confirming)} onNo={() => setConfirming(null)} /> : null}
     </main>
   );
 }

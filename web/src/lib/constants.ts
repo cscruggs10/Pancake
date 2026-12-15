@@ -68,10 +68,11 @@ export function statusLabel(status: string) {
   }
 }
 
-export function canDeletePlay(clip: { status: string; rawUrl?: string | null }) {
-  if (clip.rawUrl) return false;
-  return clip.status === "logged" || clip.status === "queued" || clip.status === "failed";
+export function canDeletePlay(_clip?: { status: string; rawUrl?: string | null }) {
+  return true;
 }
+
+export const DELETE_PLAY_CONFIRM = "Delete this clip and play? You can add the right play after.";
 
 export function clipStatusLabel(status: string) {
   switch (status) {
@@ -87,6 +88,8 @@ export function clipStatusLabel(status: string) {
       return "Ready to review";
     case "failed":
       return "Failed";
+    case "not_found":
+      return "Not found yet";
     case "cancelled":
       return "Removed";
     default:

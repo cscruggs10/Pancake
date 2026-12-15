@@ -1,8 +1,7 @@
-"""Clip windows around a scoreboard change or a logged action.
+"""Clip windows for a rally that starts at a logged score.
 
-The point that produced a score ends just before that score appears. We treat
-the swing as about SCOREBOARD_LAG seconds before the flip, then keep
-PRE_ACTION seconds of approach and POST_RESULT seconds after the new score.
+The parent logs the score showing at the serve. The clip starts when that
+score first appears and ends about a second after the point that ends the rally.
 """
 
 SCOREBOARD_LAG = 2.0
@@ -10,16 +9,16 @@ PRE_ACTION = 1.5
 POST_RESULT = 1.0
 
 
-def window_around_score(score_at: float, duration: float) -> dict:
-    action_at = max(0.0, score_at - SCOREBOARD_LAG)
-    start = max(0.0, action_at - PRE_ACTION)
-    end = min(duration, score_at + POST_RESULT)
+def window_around_score(score_at: float, duration: float, point_at: float | None = None) -> dict:
+    start = max(0.0, score_at)
+    point = start if point_at is None else max(start, point_at)
+    end = min(duration, point + POST_RESULT)
     if end <= start:
-        end = min(duration, start + 2.5)
-    context_start = max(0.0, score_at - 12.0)
-    context_end = min(duration, score_at + 2.5)
+        end = min(duration, start + 1.0)
+    context_start = max(0.0, start - 2.0)
+    context_end = min(duration, end + 1.0)
     return {
-        "actionAt": round(action_at, 3),
+        "actionAt": round(point, 3),
         "startSec": round(start, 3),
         "endSec": round(end, 3),
         "contextStart": round(context_start, 3),

@@ -54,17 +54,25 @@ async function cancelClipJobs(clipId: string) {
   });
 }
 
-export async function removeClip(clipId: string) {
+async function wipeClipFiles(clipId: string) {
   const clip = await prisma.clip.findUnique({ where: { id: clipId }, include: { outputs: true } });
   if (!clip) return;
   await cancelClipJobs(clipId);
+  await removeKey(clip.rawKey);
+  await removeKey(clip.thumbKey);
+  await removeKey(clip.editKey);
+  for (const output of clip.outputs) await removeKey(output.storageKey);
+  if (clip.outputs.length) await prisma.output.deleteMany({ where: { clipId } });
+}
+
+export async function removeClip(clipId: string) {
+  const clip = await prisma.clip.findUnique({ where: { id: clipId } });
+  if (!clip || clip.deletedAt) return;
+  await wipeClipFiles(clipId);
   await prisma.clip.update({
     where: { id: clipId },
     data: { deletedAt: new Date(), status: "cancelled" },
   });
-  await removeKey(clip.rawKey);
-  await removeKey(clip.thumbKey);
-  for (const output of clip.outputs) await removeKey(output.storageKey);
 }
 
 export async function syncPlays(user: User, gameId: string, incoming: Partial<PlayInput>[]) {
@@ -82,20 +90,18 @@ export async function syncPlays(user: User, gameId: string, incoming: Partial<Pl
     const existing = await prisma.clip.findUnique({ where: { clientId: play.clientId } });
     if (existing && existing.familyId !== user.familyId) continue;
     if (play.deleted) {
-      if (existing && !existing.deletedAt) {
-        const clipped = Boolean(existing.rawKey) || ["rendering", "finding", "ready", "suggested"].includes(existing.status);
-        if (clipped) throw new Error("That play is already clipped.");
-        await removeClip(existing.id);
-      }
+      if (existing && existing.familyId === user.familyId && !existing.deletedAt) await removeClip(existing.id);
       continue;
     }
     if (existing && existing.updatedAt > play.updatedAt) continue;
-    const scoreChanged =
+    const playChanged =
       existing &&
       (existing.setNumber !== play.setNumber ||
         existing.scoreFor !== play.scoreFor ||
-        existing.scoreAgainst !== play.scoreAgainst);
+        existing.scoreAgainst !== play.scoreAgainst ||
+        existing.actionLabel !== play.actionLabel);
     const videoReady = clipsCanQueue(game);
+    if (existing && playChanged && existing.familyId === user.familyId) await wipeClipFiles(existing.id);
     if (!existing) {
       const created = await prisma.clip.create({
         data: {
@@ -124,7 +130,7 @@ export async function syncPlays(user: User, gameId: string, incoming: Partial<Pl
       }
       continue;
     }
-    const requeue = Boolean(scoreChanged && videoReady && existing.status !== "logged");
+    const requeue = Boolean(playChanged && videoReady);
     await prisma.clip.update({
       where: { id: existing.id },
       data: {
@@ -141,6 +147,7 @@ export async function syncPlays(user: User, gameId: string, incoming: Partial<Pl
               reviewStatus: "pending",
               rawKey: null,
               thumbKey: null,
+              editKey: null,
               matchKind: null,
               matchNote: null,
               error: null,

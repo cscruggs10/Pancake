@@ -12,7 +12,7 @@ const CARDS = [
   },
   {
     title: "Tap the skill, then who won",
-    body: "Log the score when the serve happens. It's 12–12, she kills it, so log 12–12, not 13–12.",
+    body: "Log the score when the serve happens. It's 12–12, she kills it, so log 12–12, not 13–12. Either order is fine.",
     art: "/characters/player-400.webp",
     example: true,
   },

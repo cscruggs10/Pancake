@@ -320,13 +320,17 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
     try:
         bundle = api.bundle(job["gameId"])
         game = bundle["game"]
+        clips = [clip for clip in bundle["clips"] if not clip.get("deletedAt")]
+        targets = [clip for clip in clips if only_id is None or clip["id"] == only_id]
+        if only_id and not targets:
+            print(f"play {only_id} is gone, cancelling quietly", flush=True)
+            api.complete(job["id"], {"clips": [], "cancelled": True})
+            return
         src = tmp / "original.mp4"
         _check(api, job, 5, "Preparing clips")
         get_source(api, job, src, server_url=game.get("videoUrl"), source_url=game.get("sourceUrl"))
         samples = _readings_from_bundle(bundle)
-        clips = [clip for clip in bundle["clips"] if not clip.get("deletedAt")]
         anchor = _anchor(clips)
-        targets = [clip for clip in clips if only_id is None or clip["id"] == only_id]
         if only_id is None:
             targets = [clip for clip in targets if clip["status"] in ("logged", "queued", "failed")]
         results = []
