@@ -10,6 +10,7 @@ from pathlib import Path
 
 from worker.api import Api
 from worker.clip import cut_clip, poster_jpeg, poster_moment, probe, remux_mov, thumbnail
+from worker.edit_render import render_edit_file
 from worker.locate import hint_seconds, locate_play
 from worker.render_vertical import render_vertical
 from worker.scoreboard import Reading, detect_scoreboard, sample_video, smooth_readings
@@ -461,37 +462,46 @@ def _edit(api: Api, job: dict) -> None:
     try:
         src = tmp / "original.mp4"
         get_source(api, job, src)
-        dest = tmp / "edit.mp4"
+        edit_id = str(payload.get("editId") or job["id"])
+        dest = tmp / "video.mp4"
+        poster = tmp / "poster.jpg"
         start, end = float(payload["startSec"]), float(payload["endSec"])
         aspect = payload.get("aspect") or "vertical"
-        caption = (payload.get("caption") or "").strip() or None
-        score_strip = bool(payload.get("scoreStrip", True))
-        _check(api, job, 8, "Pancake is editing the clip")
-        if aspect == "wide":
-            cut_clip(str(src), str(dest), start, end)
-            if caption or (score_strip and payload.get("scoreboard")):
-                _decorate_wide(str(dest), tmp / "wide.mp4", caption, payload.get("scoreboard") if score_strip else None)
-                dest = tmp / "wide.mp4"
-            width, height = 1920, 1080
-        else:
-            width_src = int(payload.get("width") or 1920)
-            crop = 810 * width_src / 1920
-            framing = payload.get("framing") or "center"
-            center = {"left": crop / 2, "right": width_src - crop / 2}.get(framing, width_src / 2)
-            render_vertical(
-                str(src),
-                str(dest),
-                start,
-                end,
-                [{"t": start, "x": center}, {"t": end, "x": center}],
-                payload.get("scoreboard"),
-                score_strip=score_strip,
-                caption=caption,
-            )
-            width, height = 1080, 1920
-        key = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/edit.mp4"
-        api.upload(str(dest), key, "video/mp4")
-        api.complete(job["id"], {"storageKey": key, "width": width, "height": height})
+        title = (payload.get("title") or payload.get("caption") or "").strip() or None
+
+        def progress(done, total):
+            pct = 8 + int(84 * done / max(1, total))
+            if api.progress(job["id"], pct, f"Rendering edit {done}/{total}"):
+                raise Cancelled("cancelled")
+
+        _check(api, job, 5, "Cutting a new edit from the full game")
+        rendered = render_edit_file(
+            str(src),
+            str(dest),
+            str(poster),
+            start,
+            end,
+            aspect,
+            payload.get("framing") or "center",
+            title,
+            payload.get("scoreboard"),
+            int(payload.get("width") or 1920),
+            progress=progress,
+        )
+        base = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/edits/{edit_id}"
+        video_key = f"{base}/video.mp4"
+        poster_key = f"{base}/poster.jpg"
+        api.upload(rendered["path"], video_key, "video/mp4")
+        api.upload(str(poster), poster_key, "image/jpeg")
+        api.complete(job["id"], {
+            "editId": payload.get("editId") or None,
+            "videoKey": video_key,
+            "posterKey": poster_key,
+            "storageKey": video_key,
+            "width": rendered["width"],
+            "height": rendered["height"],
+            "durationSec": rendered["duration"],
+        })
     except Cancelled:
         return
     finally:

@@ -33,3 +33,23 @@ export async function recordClipActivity(user: User, clipId: string, kind: Activ
   });
   return toActivity(row);
 }
+
+export async function recordEditActivity(user: User, editId: string, kind: ActivityKind, platform?: string | null) {
+  const edit = await prisma.clipEdit.findFirst({
+    where: { id: editId, familyId: user.familyId, deletedAt: null },
+    select: { id: true, clipId: true },
+  });
+  if (!edit || !activityKind(kind)) return null;
+  const row = await prisma.clipActivity.create({
+    data: {
+      familyId: user.familyId,
+      clipId: edit.clipId,
+      editId: edit.id,
+      userId: user.id,
+      kind,
+      platform: kind === "posted" ? activityPlatform(platform) : null,
+    },
+    include: activityInclude,
+  });
+  return toActivity(row);
+}

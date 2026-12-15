@@ -65,47 +65,6 @@ export async function markReadyToPost(user: User, id: string) {
   return true;
 }
 
-export async function saveEdit(
-  user: User,
-  id: string,
-  edit: { aspect: "vertical" | "wide"; scoreStrip: boolean; framing: string; caption: string },
-) {
-  const clip = await ownClip(user, id);
-  if (!clip || !["approved", "editing", "ready_to_post"].includes(clip.stage) || clip.startSec == null || clip.endSec == null) return null;
-  const output = await prisma.output.create({
-    data: { clipId: clip.id, familyId: user.familyId, kind: edit.aspect === "wide" ? "edit_wide" : "edit_vertical", status: "queued" },
-  });
-  await prisma.clip.update({
-    where: { id },
-    data: {
-      stage: "editing",
-      editAspect: edit.aspect,
-      editScoreStrip: edit.scoreStrip,
-      editFraming: edit.framing,
-      editCaption: edit.caption.slice(0, 80),
-    },
-  });
-  const box = clip.game.scoreboardX == null ? null : { x: clip.game.scoreboardX, y: clip.game.scoreboardY, w: clip.game.scoreboardW, h: clip.game.scoreboardH };
-  await enqueue({
-    type: "render_edit",
-    familyId: user.familyId,
-    gameId: clip.gameId,
-    clipId: clip.id,
-    outputId: output.id,
-    payload: {
-      startSec: clip.startSec,
-      endSec: clip.endSec,
-      aspect: edit.aspect,
-      scoreStrip: edit.scoreStrip,
-      framing: edit.framing,
-      caption: edit.caption.slice(0, 80),
-      scoreboard: box,
-      width: clip.game.width || 1920,
-    },
-  });
-  return output;
-}
-
 export async function markPosted(user: User, id: string) {
   const clip = await ownClip(user, id);
   if (!clip || !["ready_to_post", "approved"].includes(clip.stage)) return null;

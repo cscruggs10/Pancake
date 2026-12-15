@@ -224,6 +224,7 @@ nextjs-portal { display: none !important; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-weight: 700; }
 .field span { font-size: 0.92rem; }
 .field input.code-input { letter-spacing: 0.28em; font-size: 1.6rem; font-weight: 800; text-align: center; }
+.field input[type="range"] { min-height: 32px; padding: 0; border: 0; background: transparent; }
 .field input, .field select, .field textarea {
   min-height: 48px;
   border-radius: 14px;
@@ -285,6 +286,10 @@ nextjs-portal { display: none !important; }
 .activity-title { margin: 0 0 4px; font-weight: 800; }
 .activity-list { list-style: none; margin: 0; padding: 0; }
 .activity-list li { padding: 8px 0; border-top: 1px solid var(--line); font-weight: 700; }
+.trim-track { position: relative; height: 36px; border-radius: 999px; background: #e7e1d6; margin: 8px 0 4px; }
+.trim-origin { position: absolute; top: 8px; bottom: 8px; border-radius: 999px; background: #d3c7b4; }
+.trim-select { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: #ff7a2f; opacity: 0.85; }
+input[type="range"] { width: 100%; accent-color: #ff7a2f; }
 
 .logger {
   position: fixed;
@@ -510,6 +515,7 @@ nextjs-portal { display: none !important; }
 .who-won { display: grid; gap: 8px; margin-top: 8px; }
 .who-won p { display: flex; justify-content: space-between; align-items: center; margin: 0; }
 .text-btn { background: none; border: 0; font-weight: 800; min-height: 44px; padding: 0 8px; }
+a.text-btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .help-bubble { position: fixed; z-index: 12; right: 14px; bottom: calc(84px + env(safe-area-inset-bottom)); width: 64px; height: 64px; border: 0; border-radius: 50%; background: #fffdf8; box-shadow: var(--shadow); padding: 4px; }
 .help-bubble img { width: 100%; height: 100%; object-fit: contain; }
 .help-badge { position: absolute; top: -2px; right: -2px; min-width: 20px; height: 20px; border-radius: 99px; background: #ff6a3d; color: #1c1c1c; font-size: 0.75rem; font-weight: 800; display: grid; place-items: center; }

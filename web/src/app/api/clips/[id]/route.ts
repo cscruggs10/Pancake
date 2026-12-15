@@ -9,19 +9,19 @@ import {
   queueMov,
   queueVertical,
   reviewClip,
-  saveEdit,
   savePostSelection,
 } from "@/lib/clip-actions";
 import { prisma } from "@/lib/db";
 import { fail, json } from "@/lib/http";
 import { activityKind, activityPlatform } from "@/lib/activity";
 import { recordClipActivity } from "@/lib/clip-activity";
+import { createClipEdit } from "@/lib/edits";
 import { toClip } from "@/lib/serializers";
 
 async function load(userIdFamily: string, id: string) {
   return prisma.clip.findFirst({
     where: { id, familyId: userIdFamily, deletedAt: null },
-    include: { outputs: { orderBy: { createdAt: "asc" } }, posts: true, activities: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } } },
+    include: { outputs: { orderBy: { createdAt: "asc" } }, posts: true, activities: { where: { editId: null }, include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } } },
   });
 }
 
@@ -60,15 +60,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return json({ ok: true });
   }
   if (action === "edit") {
-    const aspect = body.aspect === "wide" ? "wide" : "vertical";
-    const output = await saveEdit(user, id, {
-      aspect,
-      scoreStrip: body.scoreStrip !== false,
+    const created = await createClipEdit(user, id, {
+      startSec: Number(body.startSec),
+      endSec: Number(body.endSec),
+      aspect: String(body.aspect || "vertical"),
       framing: String(body.framing || "center"),
-      caption: String(body.caption || ""),
+      title: String(body.title || body.caption || ""),
     });
-    if (!output) return fail("Approve the clip before editing.", 400);
-    return json({ outputId: output.id });
+    if (!created) return fail("Approve the clip before making an edit.", 400);
+    if ("error" in created) return fail(created.error, 400);
+    return json(created);
   }
   if (action === "posted") {
     const results = await publishClip(user, id);

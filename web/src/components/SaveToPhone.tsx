@@ -2,16 +2,27 @@
 
 import { useState } from "react";
 import { phoneFileName } from "@/lib/constants";
-import type { ClipActivityDTO, ClipDTO } from "@/lib/types";
+import type { ClipActivityDTO } from "@/lib/types";
 
-export function SaveToPhone({ clip, postHref, onRecorded }: { clip: ClipDTO; postHref?: string; onRecorded?: (activity: ClipActivityDTO) => void }) {
+type SaveTarget = {
+  id: string;
+  setNumber: number;
+  scoreFor: number;
+  scoreAgainst: number;
+  actionLabel: string | null;
+  rawUrl: string | null;
+  editUrl: string | null;
+  downloadUrl: string | null;
+};
+
+export function SaveToPhone({ clip, postHref, recordPath, onRecorded }: { clip: SaveTarget; postHref?: string; recordPath?: string; onRecorded?: (activity: ClipActivityDTO) => void }) {
   const [note, setNote] = useState("");
   const fileName = phoneFileName(clip);
   const src = clip.rawUrl || clip.editUrl;
   const downloadUrl = clip.downloadUrl || src || "";
 
   async function record(kind: "saved" | "downloaded") {
-    const response = await fetch(`/api/clips/${clip.id}`, {
+    const response = await fetch(recordPath || `/api/clips/${clip.id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "activity", kind }),

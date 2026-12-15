@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
-import type { ClipActivityDTO, ClipDTO } from "@/lib/types";
+import type { ClipActivityDTO, ClipDTO, EditDTO } from "@/lib/types";
 import { ActivityBadges, ActivityTimeline } from "./ActivityView";
 import { ClipPlayer, ClipThumb } from "./ClipMedia";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { SaveToPhone } from "./SaveToPhone";
 import { PancakeBot } from "./PancakeBot";
+import { ClipTabs } from "./ClipTabs";
 import { PlayHeading } from "./PlayHeading";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -75,10 +76,7 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
   return (
     <main className="page">
       <h1>Clips</h1>
-      <div className="tabs-inline">
-        <a className={tab === "raw" ? "on" : ""} href="/app/clips">Raw</a>
-        <a className={tab === "approved" ? "on" : ""} href="/app/clips?tab=approved">Approved</a>
-      </div>
+      <ClipTabs tab={tab} />
       {rows.length === 0 ? (
         <section className="card">
           <PancakeBot mood="idle" />
@@ -103,6 +101,7 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
               <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
             ) : null}
             {approved ? <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => onRecorded(clip.id, activity)} /> : null}
+            {approved ? <a className="text-btn" href={`/app/clips/${clip.id}/edit`}>Make an edit</a> : null}
             <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
             <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
           </article>
@@ -116,7 +115,7 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
   );
 }
 
-export function ApprovedActions({ clip }: { clip: ClipDTO }) {
+export function ApprovedActions({ clip, edits = [] }: { clip: ClipDTO; edits?: EditDTO[] }) {
   const [events, setEvents] = useState(clip.activities || []);
   return (
     <main className="page">
@@ -125,11 +124,21 @@ export function ApprovedActions({ clip }: { clip: ClipDTO }) {
       {clip.note ? <p className="sub">{clip.note}</p> : null}
       <p className="sub">{STAGE_LABEL[clip.stage] || clip.stage}</p>
       <ActivityBadges events={events} />
-      <ClipPlayer src={clip.editUrl || clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
+      <ClipPlayer src={clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
       <ActivityTimeline events={events} />
+      <section className="card">
+        <p className="activity-title">Edits from this clip</p>
+        {edits.length === 0 ? <p className="note">None yet. Make an edit when you want another version. This approved clip stays as it is.</p> : null}
+        {edits.map((edit) => (
+          <p key={edit.id} className="note">
+            <a href="/app/clips?tab=edits">{edit.aspect === "vertical" ? "Vertical" : "16:9"} · {edit.durationSec.toFixed(1)}s · {edit.status === "ready" ? "Ready" : edit.status === "failed" ? "Failed" : "Rendering"}</a>
+          </p>
+        ))}
+        <a className="btn btn-court btn-block" href={`/app/clips/${clip.id}/edit`}>Make an edit</a>
+      </section>
       <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
       <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => setEvents((current) => [...current, activity])} />
-      <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href={`/app/clips/${clip.id}/edit`}>Edit</a>
+      <a className="text-btn" href={`/app/games/${clip.gameId}?edit=${clip.clientId}`}>Edit play</a>
     </main>
   );
 }

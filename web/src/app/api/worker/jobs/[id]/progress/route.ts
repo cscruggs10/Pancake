@@ -13,6 +13,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (job.outputId) {
     await prisma.output.update({ where: { id: job.outputId }, data: { progress, status: "running" } });
   }
+  if (job.type === "render_edit") {
+    const editId = (job.payload as { editId?: unknown })?.editId;
+    if (typeof editId === "string") {
+      await prisma.clipEdit.update({ where: { id: editId }, data: { progress, status: "rendering", error: null } }).catch(() => undefined);
+    }
+  }
   if (job.gameId && (job.type === "ingest" || job.type === "index_scoreboard")) {
     const status = /retriev/i.test(message) ? "retrieving" : "preparing";
     await prisma.game.update({

@@ -214,24 +214,44 @@ async function finishRender(job: Job, result: Record<string, unknown>) {
   });
 }
 
+function editIdOf(job: Job, result?: Record<string, unknown>) {
+  const payload = (job.payload || {}) as { editId?: unknown };
+  const id = result?.editId ?? payload.editId;
+  return typeof id === "string" && id ? id : null;
+}
+
 async function finishEdit(job: Job, result: Record<string, unknown>) {
-  if (job.outputId) {
+  const editId = editIdOf(job, result);
+  const videoKey = typeof result.videoKey === "string" ? result.videoKey : typeof result.storageKey === "string" ? result.storageKey : "";
+  if (editId && videoKey) {
+    await prisma.clipEdit.update({
+      where: { id: editId },
+      data: {
+        status: "ready",
+        progress: 100,
+        videoKey,
+        posterKey: typeof result.posterKey === "string" ? result.posterKey : null,
+        width: result.width == null ? undefined : Number(result.width),
+        height: result.height == null ? undefined : Number(result.height),
+        durationSec: result.durationSec == null ? undefined : Number(result.durationSec),
+        error: null,
+      },
+    });
+    return;
+  }
+  if (job.outputId && videoKey) {
     await prisma.output.update({
       where: { id: job.outputId },
       data: {
         status: "ready",
         progress: 100,
-        storageKey: String(result.storageKey),
+        storageKey: videoKey,
         width: result.width == null ? undefined : Number(result.width),
         height: result.height == null ? undefined : Number(result.height),
         error: null,
       },
     });
   }
-  await prisma.clip.update({
-    where: { id: job.clipId! },
-    data: { stage: "ready_to_post", editKey: String(result.storageKey), error: null },
-  });
 }
 
 async function finishOutput(job: Job, result: Record<string, unknown>) {
@@ -268,6 +288,12 @@ export async function applyFailure(job: Job, error: string) {
     });
   } else if (job.clipId && (job.type === "resolve_clip" || job.type === "render_clip")) {
     await prisma.clip.update({ where: { id: job.clipId }, data: { status: "failed", error: message } }).catch(() => undefined);
+  }
+  if (job.type === "render_edit") {
+    const editId = editIdOf(job);
+    if (editId) {
+      await prisma.clipEdit.update({ where: { id: editId }, data: { status: "failed", error: message } }).catch(() => undefined);
+    }
   }
   if (job.outputId) {
     await prisma.output.update({ where: { id: job.outputId }, data: { status: "failed", error: message } });

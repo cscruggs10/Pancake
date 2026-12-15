@@ -5,7 +5,7 @@ import { PROVIDERS, actionLabel } from "@/lib/constants";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer } from "./ClipMedia";
 
-export function PostPanel({ clip, version }: { clip: ClipDTO | null; version: "raw" | "edit" }) {
+export function PostPanel({ clip, version, recordPath }: { clip: ClipDTO | null; version: "raw" | "edit"; recordPath?: string }) {
   if (!clip) {
     return (
       <main className="page">
@@ -14,17 +14,17 @@ export function PostPanel({ clip, version }: { clip: ClipDTO | null; version: "r
       </main>
     );
   }
-  return <Poster clip={clip} version={version} />;
+  return <Poster clip={clip} version={version} recordPath={recordPath} />;
 }
 
-function Poster({ clip, version }: { clip: ClipDTO; version: "raw" | "edit" }) {
+function Poster({ clip, version, recordPath }: { clip: ClipDTO; version: "raw" | "edit"; recordPath?: string }) {
   const [providers, setProviders] = useState<string[]>(["instagram"]);
   const [message, setMessage] = useState("");
   const url = version === "edit" && clip.editUrl ? clip.editUrl : clip.rawUrl;
   const stage = clip.stage === "posted" ? "Posted" : clip.stage === "editing" ? "Editing" : "Ready to post";
 
   async function record(kind: "shared" | "downloaded") {
-    await fetch(`/api/clips/${clip.id}`, {
+    await fetch(recordPath || `/api/clips/${clip.id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "activity", kind }),
@@ -53,12 +53,15 @@ function Poster({ clip, version }: { clip: ClipDTO; version: "raw" | "edit" }) {
   }
 
   async function post() {
-    await fetch(`/api/clips/${clip.id}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "posts", targets: [{ targetKey: version === "edit" ? "edit" : "raw", providers }] }),
-    });
-    const response = await fetch(`/api/clips/${clip.id}`, {
+    const endpoint = recordPath || `/api/clips/${clip.id}`;
+    if (!recordPath) {
+      await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "posts", targets: [{ targetKey: version === "edit" ? "edit" : "raw", providers }] }),
+      });
+    }
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "posted", providers }),

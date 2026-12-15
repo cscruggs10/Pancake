@@ -24,6 +24,36 @@ export type OutputDTO = {
   keyframes: { t: number; x: number; preset?: string }[] | null;
 };
 
+export type EditDTO = {
+  id: string;
+  clipId: string;
+  gameId: string;
+  status: string;
+  progress: number;
+  error: string | null;
+  aspect: "wide" | "vertical";
+  framing: string;
+  title: string | null;
+  startSec: number;
+  endSec: number;
+  durationSec: number;
+  videoUrl: string | null;
+  posterUrl: string | null;
+  sourcePosterUrl: string | null;
+  downloadUrl: string | null;
+  downloadName: string;
+  createdAt: string;
+  activities: ClipActivityDTO[];
+  source: {
+    setNumber: number;
+    scoreFor: number;
+    scoreAgainst: number;
+    actionLabel: string | null;
+    note: string | null;
+    playerName: string | null;
+  };
+};
+
 export type ClipActivityDTO = {
   id: string;
   kind: string;

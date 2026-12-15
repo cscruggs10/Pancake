@@ -163,23 +163,55 @@ model Clip {
   outputs        Output[]
   posts          ClipPost[]
   activities     ClipActivity[]
+  edits          ClipEdit[]
 
   @@index([gameId, deletedAt])
   @@index([familyId])
 }
 
+model ClipEdit {
+  id          String    @id @default(cuid())
+  familyId    String
+  clipId      String
+  clip        Clip      @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  status      String    @default("queued")
+  progress    Int       @default(0)
+  error       String?
+  aspect      String
+  framing     String    @default("center")
+  title       String?
+  startSec    Float
+  endSec      Float
+  options     Json      @default("{}")
+  videoKey    String?
+  posterKey   String?
+  durationSec Float?
+  width       Int?
+  height      Int?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  activities  ClipActivity[]
+
+  @@index([clipId, deletedAt])
+  @@index([familyId, createdAt])
+}
+
 model ClipActivity {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   familyId  String
   clipId    String
-  clip      Clip     @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  clip      Clip      @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  editId    String?
+  edit      ClipEdit? @relation(fields: [editId], references: [id], onDelete: Cascade)
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind      String
   platform  String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([clipId, createdAt])
+  @@index([editId, createdAt])
   @@index([familyId])
 }
 

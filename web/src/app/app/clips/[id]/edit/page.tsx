@@ -13,6 +13,7 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
     where: { id, familyId: user.familyId, deletedAt: null },
     include: { outputs: true },
   });
-  if (!clip || !["approved", "editing", "ready_to_post", "posted"].includes(clip.stage)) notFound();
-  return <EditorForm clip={await toClip(clip)} />;
+  if (!clip || clip.reviewStatus !== "approved") notFound();
+  const game = await prisma.game.findFirst({ where: { id: clip.gameId, familyId: user.familyId }, select: { durationSec: true } });
+  return <EditorForm clip={await toClip(clip)} durationSec={game?.durationSec ?? null} />;
 }
