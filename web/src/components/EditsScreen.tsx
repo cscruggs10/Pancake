@@ -9,10 +9,11 @@ import { PancakeBot } from "./PancakeBot";
 import { PlayHeading } from "./PlayHeading";
 import { SaveToPhone } from "./SaveToPhone";
 import { ClipTabs } from "./ClipTabs";
+import type { GameChip } from "@/lib/game-filter";
 
 const DELETE_EDIT = "Delete this edit? The approved clip stays.";
 
-export function EditsScreen({ edits }: { edits: EditDTO[] }) {
+export function EditsScreen({ edits, games = [], grouped = false, embedded = false, gameId = null }: { edits: EditDTO[]; games?: GameChip[]; grouped?: boolean; embedded?: boolean; gameId?: string | null }) {
   const [rows, setRows] = useState(edits);
   const [confirming, setConfirming] = useState<EditDTO | null>(null);
   const [extra, setExtra] = useState<Record<string, ClipActivityDTO[]>>({});
@@ -37,17 +38,22 @@ export function EditsScreen({ edits }: { edits: EditDTO[] }) {
     if (response.ok) setRows((current) => current.filter((item) => item.id !== edit.id));
   }
 
-  return (
-    <main className="page">
-      <h1>Clips</h1>
-      <ClipTabs tab="edits" />
-      {rows.length === 0 ? (
+  const shown = gameId ? rows.filter((edit) => edit.gameId === gameId) : rows;
+  const groups = grouped
+    ? games.map((game) => ({ label: game.label, items: shown.filter((edit) => edit.gameId === game.id) })).filter((group) => group.items.length)
+    : [{ label: null as string | null, items: shown }];
+  const body = (
+    <>
+      {shown.length === 0 ? (
         <section className="card">
           <PancakeBot mood="idle" />
           <p className="note">No edits yet. Open an approved clip and tap Make an edit. The original stays put.</p>
         </section>
       ) : null}
-      {rows.map((edit) => {
+      {groups.map((group) => (
+        <div key={group.label || "edits"}>
+          {group.label ? <h2 className="game-head">{group.label}</h2> : null}
+          {group.items.map((edit) => {
         const events = [...edit.activities, ...(extra[edit.id] || [])];
         const ready = edit.status === "ready" && Boolean(edit.videoUrl);
         const poster = edit.posterUrl || edit.sourcePosterUrl;
@@ -83,9 +89,19 @@ export function EditsScreen({ edits }: { edits: EditDTO[] }) {
             ) : null}
             <button className="text-btn" type="button" onClick={() => setConfirming(edit)}>Delete edit</button>
           </article>
-        );
-      })}
+          );
+          })}
+        </div>
+      ))}
       {confirming ? <DeleteConfirm message={DELETE_EDIT} onYes={() => { const edit = confirming; setConfirming(null); void remove(edit); }} onNo={() => setConfirming(null)} /> : null}
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <main className="page">
+      <h1>Clips</h1>
+      <ClipTabs tab="edits" game={gameId} />
+      {body}
     </main>
   );
 }

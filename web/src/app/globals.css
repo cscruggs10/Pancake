@@ -542,6 +542,13 @@ a.text-btn { display: inline-flex; align-items: center; text-decoration: none; c
 .tutorial-dots button { width: 10px; height: 10px; border-radius: 99px; border: 0; background: #e7e1d6; padding: 0; }
 .tutorial-dots button.on { background: #1c1c1c; }
 .tutorial-nav { display: flex; justify-content: space-between; gap: 8px; }
+.game-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 0 4px; scroll-snap-type: x proximity; }
+.game-chip { flex: 0 0 auto; scroll-snap-align: start; text-align: left; border-radius: 16px; border: 1.5px solid var(--line); background: #fffdf8; padding: 8px 12px; }
+.game-chip b { display: block; font-size: 0.86rem; line-height: 1.25; white-space: nowrap; }
+.game-chip span { display: block; margin-top: 2px; font-size: 0.72rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.game-chip.on { background: #1c1c1c; border-color: #1c1c1c; color: #fff; }
+.game-chip.on span { color: rgba(255,255,255,0.72); }
+.game-head { margin: 14px 0 8px; font-size: 1rem; }
 .tabs-inline { display: flex; gap: 8px; margin: 8px 0 12px; }
 .tabs-inline a { flex: 1; text-align: center; text-decoration: none; min-height: 48px; display: grid; place-items: center; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 800; background: #fffdf8; }
 .tabs-inline a.on { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }

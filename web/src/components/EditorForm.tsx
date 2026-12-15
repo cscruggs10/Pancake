@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { editWindow } from "@/lib/edit-window";
+import { clipsHref } from "@/lib/game-filter";
 import type { ClipDTO } from "@/lib/types";
 import { PlayHeading } from "./PlayHeading";
 
@@ -67,7 +68,7 @@ export function EditorForm({ clip, durationSec }: { clip: ClipDTO; durationSec: 
       setMessage(data.error || "Could not save this edit.");
       return;
     }
-    router.push("/app/clips?tab=edits");
+    router.push(clipsHref("edits", clip.gameId));
     router.refresh();
   }
 

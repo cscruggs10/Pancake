@@ -61,7 +61,7 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
 
   return (
     <main className="page">
-      <a href="/app/clips">Raw clips</a>
+      <a href={`/app/clips?game=${clip.gameId}`}>Raw clips</a>
       <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
       <PlayHeading play={clip} as="h1" />
       {clip.note ? <p className="sub">{clip.note}</p> : null}

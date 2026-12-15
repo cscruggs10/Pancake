@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
+import { clipBucket, clipsHref, type GameChip } from "@/lib/game-filter";
 import type { ClipActivityDTO, ClipDTO, EditDTO } from "@/lib/types";
 import { ActivityBadges, ActivityTimeline } from "./ActivityView";
 import { ClipPlayer, ClipThumb } from "./ClipMedia";
@@ -30,7 +31,7 @@ export function isApprovedClip(clip: ClipDTO) {
   return ["approved", "editing", "ready_to_post", "posted"].includes(clip.stage);
 }
 
-export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: string })[]; tab: "raw" | "approved" }) {
+export function ClipLists({ clips, tab, games = [], grouped = false, embedded = false }: { clips: (ClipDTO & { playerName?: string })[]; tab: "raw" | "approved"; games?: GameChip[]; grouped?: boolean; embedded?: boolean }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState<ClipDTO | null>(null);
   const [gone, setGone] = useState<string[]>([]);
@@ -47,9 +48,10 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
     return stages[clip.id] || clip.stage;
   }
   const rows = clips.filter((clip) => {
-    if (gone.includes(clip.id) || clip.stage === "rejected") return false;
-    if (tab === "approved") return isApprovedClip(clip) || stageOf(clip) === "approved";
-    return !isApprovedClip(clip);
+    if (gone.includes(clip.id)) return false;
+    const bucket = stageOf(clip) === "approved" ? "approved" : clipBucket({ stage: stageOf(clip) });
+    if (!bucket) return false;
+    return tab === "approved" ? bucket === "approved" : bucket === "raw";
   });
 
   async function approve(clip: ClipDTO) {
@@ -73,44 +75,59 @@ export function ClipLists({ clips, tab }: { clips: (ClipDTO & { playerName?: str
     router.push(`/app/games/${clip.gameId}?${params}`);
   }
 
-  return (
-    <main className="page">
-      <h1>Clips</h1>
-      <ClipTabs tab={tab} />
+  const groups = grouped
+    ? games.map((game) => ({ label: game.label, items: rows.filter((clip) => clip.gameId === game.id) })).filter((group) => group.items.length)
+    : [{ label: null as string | null, items: rows }];
+
+  const body = (
+    <>
       {rows.length === 0 ? (
         <section className="card">
           <PancakeBot mood="idle" />
           <p className="note">{tab === "raw" ? "No raw clips yet. Log a game, add the link, and Pancake will fill this list." : "No approved clips yet. Approve a raw clip and it lands here."}</p>
         </section>
       ) : null}
-      {rows.map((clip) => {
-        const stage = stageOf(clip);
-        const approved = ["approved", "editing", "ready_to_post", "posted"].includes(stage);
-        const reviewLabel = approved ? "Approved" : clip.status === "ready" ? "Needs review" : clip.statusLabel;
-        return (
-          <article className="card" key={clip.id}>
-            <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
-              <ClipThumb clip={clip} />
-              <PlayHeading play={clip} />
-              {clip.note ? <p className="note">{clip.note}</p> : null}
-              {clip.playerName ? <p className="note">{clip.playerName}</p> : null}
-              <p className={`status-pill ${approved ? "ready" : ""}`}>{reviewLabel}</p>
-              {approved ? <ActivityBadges events={eventsFor(clip)} /> : null}
-            </a>
-            {clip.status === "ready" && !approved ? (
-              <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
-            ) : null}
-            {approved ? <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => onRecorded(clip.id, activity)} /> : null}
-            {approved ? <a className="text-btn" href={`/app/clips/${clip.id}/edit`}>Make an edit</a> : null}
-            <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
-            <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
-          </article>
-        );
-      })}
+      {groups.map((group) => (
+        <div key={group.label || "clips"}>
+          {group.label ? <h2 className="game-head">{group.label}</h2> : null}
+          {group.items.map((clip) => {
+            const stage = stageOf(clip);
+            const approved = ["approved", "editing", "ready_to_post", "posted"].includes(stage);
+            const reviewLabel = approved ? "Approved" : clip.status === "ready" ? "Needs review" : clip.statusLabel;
+            return (
+              <article className="card" key={clip.id}>
+                <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
+                  <ClipThumb clip={clip} />
+                  <PlayHeading play={clip} />
+                  {clip.note ? <p className="note">{clip.note}</p> : null}
+                  {clip.playerName ? <p className="note">{clip.playerName}</p> : null}
+                  <p className={`status-pill ${approved ? "ready" : ""}`}>{reviewLabel}</p>
+                  {approved ? <ActivityBadges events={eventsFor(clip)} /> : null}
+                </a>
+                {clip.status === "ready" && !approved ? (
+                  <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
+                ) : null}
+                {approved ? <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => onRecorded(clip.id, activity)} /> : null}
+                {approved ? <a className="text-btn" href={`/app/clips/${clip.id}/edit`}>Make an edit</a> : null}
+                <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
+                <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
+              </article>
+            );
+          })}
+        </div>
+      ))}
       {tab === "raw" && needsReview.length > 1 ? (
         <button className="text-btn" type="button" onClick={() => { for (const clip of needsReview) void approve(clip); }}>Approve all that are ready</button>
       ) : null}
       {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => { setGone((ids) => [...ids, confirming.id]); void deletePlay(confirming); }} onNo={() => setConfirming(null)} /> : null}
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <main className="page">
+      <h1>Clips</h1>
+      <ClipTabs tab={tab} />
+      {body}
     </main>
   );
 }
@@ -119,7 +136,7 @@ export function ApprovedActions({ clip, edits = [] }: { clip: ClipDTO; edits?: E
   const [events, setEvents] = useState(clip.activities || []);
   return (
     <main className="page">
-      <a href="/app/clips?tab=approved">Approved</a>
+      <a href={clipsHref("approved", clip.gameId)}>Approved</a>
       <PlayHeading play={clip} as="h1" />
       {clip.note ? <p className="sub">{clip.note}</p> : null}
       <p className="sub">{STAGE_LABEL[clip.stage] || clip.stage}</p>
@@ -131,7 +148,7 @@ export function ApprovedActions({ clip, edits = [] }: { clip: ClipDTO; edits?: E
         {edits.length === 0 ? <p className="note">None yet. Make an edit when you want another version. This approved clip stays as it is.</p> : null}
         {edits.map((edit) => (
           <p key={edit.id} className="note">
-            <a href="/app/clips?tab=edits">{edit.aspect === "vertical" ? "Vertical" : "16:9"} · {edit.durationSec.toFixed(1)}s · {edit.status === "ready" ? "Ready" : edit.status === "failed" ? "Failed" : "Rendering"}</a>
+            <a href={clipsHref("edits", clip.gameId)}>{edit.aspect === "vertical" ? "Vertical" : "16:9"} · {edit.durationSec.toFixed(1)}s · {edit.status === "ready" ? "Ready" : edit.status === "failed" ? "Failed" : "Rendering"}</a>
           </p>
         ))}
         <a className="btn btn-court btn-block" href={`/app/clips/${clip.id}/edit`}>Make an edit</a>

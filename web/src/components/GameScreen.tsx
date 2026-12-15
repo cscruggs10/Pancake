@@ -188,7 +188,7 @@ export function GameScreen({
         <p className="banner">{game.statusDetail || game.statusLabel}</p>
         {error ? <p className="error">{error}</p> : null}
         {playRows(clips)}
-        {game.status === "ready" ? <a className="btn btn-court btn-block" href="/app/clips">Review raw clips</a> : <p className="note">{done} of {clips.length} plays placed.</p>}
+        {game.status === "ready" ? <a className="btn btn-court btn-block" href={`/app/clips?game=${game.id}`}>Review raw clips</a> : <p className="note">{done} of {clips.length} plays placed.</p>}
         {game.previewUrl && game.status === "ready" ? (
           <button className="btn btn-ghost" type="button" onClick={() => setMarking(true)}>Adjust the scoreboard box</button>
         ) : null}
@@ -226,7 +226,7 @@ export function GameScreen({
         <h1>This game is done.</h1>
         <p className="sub">The full video is off Pancake's computer. Your clips stay. Reopen the game if you need to add another play. Pancake downloads the video again from the link.</p>
         {error ? <p className="error">{error}</p> : null}
-        <a className="btn btn-court btn-block" href="/app/clips">Open raw clips</a>
+        <a className="btn btn-court btn-block" href={`/app/clips?game=${game.id}`}>Open raw clips</a>
         <button className="btn btn-ghost btn-block" type="button" onClick={finishGame}>Remove the full video</button>
         <button className="btn btn-ghost btn-block" type="button" onClick={reopenGame}>Reopen this game</button>
       </main>
@@ -238,7 +238,7 @@ export function GameScreen({
         <h1>All set.</h1>
         <p className="sub">{game.teamName} vs {game.opponent}. The raw clips are ready to review.</p>
         {error ? <p className="error">{error}</p> : null}
-        <a className="btn btn-court btn-block" href="/app/clips">Open raw clips</a>
+        <a className="btn btn-court btn-block" href={`/app/clips?game=${game.id}`}>Open raw clips</a>
         {playRows(clips)}
         {game.previewUrl ? (
           <button className="btn btn-ghost" type="button" onClick={() => setMarking(true)}>Adjust the scoreboard box</button>
