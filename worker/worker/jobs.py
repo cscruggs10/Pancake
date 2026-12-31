@@ -69,7 +69,11 @@ def release_game(game_id: str) -> bool:
 
 
 def _release(api: Api, job: dict) -> None:
-    release_game(job["gameId"])
+    payload = job.get("payload") or {}
+    game_id = job.get("gameId") or payload.get("gameId")
+    if not game_id:
+        raise RuntimeError("release_game needs a game id")
+    release_game(str(game_id))
     api.complete(job["id"], {"released": True})
 
 

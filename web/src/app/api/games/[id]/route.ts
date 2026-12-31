@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireApiUser } from "@/lib/auth";
 import { fail, json } from "@/lib/http";
+import { deleteGame } from "@/lib/delete-game";
 import { ownGame } from "@/lib/plays";
 import { toClip, toGame } from "@/lib/serializers";
 
@@ -11,6 +12,15 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const game = await ownGame(user.familyId, id);
   if (!game) return fail("Game not found.", 404);
   return json({ game: await toGame(game), clips: await Promise.all(game.clips.map((clip) => toClip(clip))) });
+}
+
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireApiUser();
+  if (!user) return fail("Sign in first.", 401);
+  const { id } = await context.params;
+  const counts = await deleteGame(id, user.familyId);
+  if (!counts) return fail("Game not found.", 404);
+  return json({ ok: true, deleted: counts });
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {

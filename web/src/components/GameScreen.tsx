@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
+import { DELETE_GAME_CONFIRM } from "@/lib/delete-game-copy";
 import type { ClipDTO, GameDTO, TournamentDTO } from "@/lib/types";
 import { TournamentMove } from "./TournamentMove";
 import { AddPlaySheet, type PlaySeed } from "./AddPlaySheet";
@@ -34,7 +36,9 @@ export function GameScreen({
   const [seed, setSeed] = useState<PlaySeed | null>(initialSeed);
   const [editing, setEditing] = useState<ClipDTO | null>(initialClips.find((clip) => clip.clientId === initialEditClientId) || null);
   const [adding, setAdding] = useState(Boolean(initialSeed || initialEditClientId));
+  const router = useRouter();
   const [confirming, setConfirming] = useState<ClipDTO | null>(null);
+  const [deletingGame, setDeletingGame] = useState(false);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [box, setBox] = useState(() => startingBox(initialGame));
@@ -83,6 +87,13 @@ export function GameScreen({
       setMarking(false);
       setGame(data.game);
     }
+  }
+
+  async function removeGame() {
+    const response = await fetch(`/api/games/${game.id}`, { method: "DELETE" });
+    if (response.ok) router.push("/app");
+    else setError("Could not delete this game.");
+    setDeletingGame(false);
   }
 
   async function finishGame() {
@@ -263,6 +274,10 @@ export function GameScreen({
       {finished || adding || showBox ? null : <button className="add-play-bar btn btn-primary" type="button" onClick={() => { setSeed(null); setEditing(null); setAdding(true); }}>Add a play</button>}
       {adding ? <AddPlaySheet game={game} clips={clips} seed={seed} editing={editing} onSaved={(nextGame, nextClips) => { setGame(nextGame); setClips(nextClips); }} onClose={() => { setAdding(false); setSeed(null); setEditing(null); }} /> : null}
       {confirming ? <DeleteConfirm message={DELETE_PLAY_CONFIRM} onYes={() => void deletePlay(confirming)} onNo={() => setConfirming(null)} /> : null}
+      <div className="page" style={{ paddingTop: 0 }}>
+        <button className="btn btn-danger btn-block" type="button" onClick={() => setDeletingGame(true)}>Delete game</button>
+      </div>
+      {deletingGame ? <DeleteConfirm message={DELETE_GAME_CONFIRM} onYes={() => void removeGame()} onNo={() => setDeletingGame(false)} /> : null}
     </>
   );
 }
