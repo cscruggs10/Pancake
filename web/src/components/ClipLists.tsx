@@ -18,8 +18,8 @@ const STAGE_LABEL: Record<string, string> = {
   suggested: "Check the score",
   approved: "Approved",
   editing: "Editing",
-  ready_to_post: "Ready to post",
-  posted: "Posted",
+  ready_to_post: "Approved",
+  posted: "Approved",
   rejected: "Rejected",
 };
 
@@ -107,7 +107,7 @@ export function ClipLists({ clips, tab, games = [], grouped = false, embedded = 
                 {clip.status === "ready" && !approved ? (
                   <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
                 ) : null}
-                {approved ? <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => onRecorded(clip.id, activity)} /> : null}
+                {approved ? <SaveToPhone clip={clip} onRecorded={(activity) => onRecorded(clip.id, activity)} /> : null}
                 {approved ? <a className="text-btn" href={`/app/clips/${clip.id}/edit`}>Make an edit</a> : null}
                 <button className="text-btn" type="button" onClick={() => router.push(`/app/games/${clip.gameId}?edit=${clip.clientId}`)}>Edit play</button>
                 <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
@@ -154,7 +154,7 @@ export function ApprovedActions({ clip, edits = [] }: { clip: ClipDTO; edits?: E
         <a className="btn btn-court btn-block" href={`/app/clips/${clip.id}/edit`}>Make an edit</a>
       </section>
       <button className="text-btn" type="button" onClick={() => window.dispatchEvent(new CustomEvent("pancake-help", { detail: { clipId: clip.id, gameId: clip.gameId, playId: clip.id } }))}>Get help</button>
-      <SaveToPhone clip={clip} postHref={`/app/post?clip=${clip.id}&version=raw`} onRecorded={(activity) => setEvents((current) => [...current, activity])} />
+      <SaveToPhone clip={clip} onRecorded={(activity) => setEvents((current) => [...current, activity])} />
       <a className="text-btn" href={`/app/games/${clip.gameId}?edit=${clip.clientId}`}>Edit play</a>
     </main>
   );

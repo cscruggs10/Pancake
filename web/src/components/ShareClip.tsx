@@ -57,7 +57,7 @@ export function ShareClip({
 
   return (
     <div className="share-clip">
-      <button className="btn btn-ghost btn-block" type="button" onClick={() => setGate(true)}>Share</button>
+      <button className="btn btn-court btn-block" type="button" onClick={() => setGate(true)}>Share</button>
       {note ? <p className="note">{note}</p> : null}
       {gate ? (
         <div className="confirm-pop" role="dialog" aria-label="Before you share">

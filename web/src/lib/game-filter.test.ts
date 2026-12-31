@@ -20,5 +20,6 @@ test("the clip tabs keep the same game", () => {
   assert.equal(selectedGame("missing", [{ id: "new" }]), "new");
   assert.equal(clipBucket({ stage: "logged" }), "raw");
   assert.equal(clipBucket({ stage: "posted" }), "approved");
+  assert.equal(clipBucket({ stage: "ready_to_post" }), "approved");
   assert.equal(clipBucket({ stage: "rejected" }), null);
 });

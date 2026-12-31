@@ -88,7 +88,6 @@ export function EditsScreen({ edits, games = [], grouped = false, embedded = fal
                   editUrl: null,
                   downloadUrl: edit.downloadUrl,
                 }}
-                postHref={`/app/post?edit=${edit.id}`}
                 recordPath={`/api/edits/${edit.id}`}
                 onRecorded={(activity) => setExtra((current) => ({ ...current, [edit.id]: [...(current[edit.id] || []), activity] }))}
               />

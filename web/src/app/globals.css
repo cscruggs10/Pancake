@@ -293,6 +293,7 @@ nextjs-portal { display: none !important; }
 .nudge-row span { width: 48px; font-weight: 800; }
 .nudge-row button { flex: 1; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: #fffdf8; font-weight: 800; }
 .share-clip { margin-top: 8px; }
+.save-phone .btn-ghost { margin-top: 8px; }
 .trim-origin { position: absolute; top: 8px; bottom: 8px; border-radius: 999px; background: #d3c7b4; }
 .trim-select { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: #ff7a2f; opacity: 0.85; }
 input[type="range"] { width: 100%; accent-color: #ff7a2f; }

@@ -17,7 +17,7 @@ type SaveTarget = {
   downloadUrl: string | null;
 };
 
-export function SaveToPhone({ clip, postHref, recordPath, onRecorded }: { clip: SaveTarget; postHref?: string; recordPath?: string; onRecorded?: (activity: ClipActivityDTO) => void }) {
+export function SaveToPhone({ clip, recordPath, onRecorded }: { clip: SaveTarget; recordPath?: string; onRecorded?: (activity: ClipActivityDTO) => void }) {
   const [note, setNote] = useState("");
   const [gate, setGate] = useState(false);
   const [pending, setPending] = useState<File | null>(null);
@@ -74,11 +74,8 @@ export function SaveToPhone({ clip, postHref, recordPath, onRecorded }: { clip: 
 
   return (
     <div className="save-phone">
-      <div className="action-row">
-        {postHref ? <a className="btn btn-court btn-block" href={postHref}>Post</a> : null}
-        <button className="btn btn-primary btn-block" type="button" onClick={() => void save()}>Save to phone</button>
-      </div>
       {src ? <ShareClip src={src} fileName={fileName} link={downloadUrl || src} recordPath={recordPath || `/api/clips/${clip.id}`} onRecorded={onRecorded} /> : null}
+      <button className="btn btn-ghost btn-block" type="button" onClick={() => void save()}>Save to phone</button>
       <a className="save-fallback" href={downloadUrl} download={fileName} onClick={() => void record("downloaded")}>Download the mp4</a>
       {note ? <p className="note">{note}</p> : <p className="note">Tap Save Video to put it in Photos.</p>}
       {gate ? (
