@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { DELETE_PLAY_CONFIRM } from "@/lib/constants";
-import type { ClipDTO, GameDTO } from "@/lib/types";
+import type { ClipDTO, GameDTO, TournamentDTO } from "@/lib/types";
+import { TournamentMove } from "./TournamentMove";
 import { AddPlaySheet, type PlaySeed } from "./AddPlaySheet";
 import { DeleteConfirm } from "./DeleteConfirm";
 import { LiveLogger } from "./LiveLogger";
@@ -19,11 +20,13 @@ export function GameScreen({
   initialClips,
   initialSeed = null,
   initialEditClientId = null,
+  tournaments = [],
 }: {
   initialGame: GameDTO;
   initialClips: ClipDTO[];
   initialSeed?: PlaySeed | null;
   initialEditClientId?: string | null;
+  tournaments?: TournamentDTO[];
 }) {
   const [game, setGame] = useState(initialGame);
   const [clips, setClips] = useState(initialClips);
@@ -253,6 +256,9 @@ export function GameScreen({
   return (
     <>
       {game.awaitingScoreboard || marking ? <div className="score-banner" role="status">Mark the scoreboard so we can find your plays</div> : null}
+      <div className="page" style={{ paddingBottom: 0 }}>
+        <TournamentMove gameId={game.id} tournamentId={game.tournamentId} tournaments={tournaments} />
+      </div>
       {body}
       {finished || adding || showBox ? null : <button className="add-play-bar btn btn-primary" type="button" onClick={() => { setSeed(null); setEditing(null); setAdding(true); }}>Add a play</button>}
       {adding ? <AddPlaySheet game={game} clips={clips} seed={seed} editing={editing} onSaved={(nextGame, nextClips) => { setGame(nextGame); setClips(nextClips); }} onClose={() => { setAdding(false); setSeed(null); setEditing(null); }} /> : null}

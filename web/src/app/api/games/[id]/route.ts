@@ -25,9 +25,20 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!Number.isInteger(jerseyNumber) || jerseyNumber < 0 || jerseyNumber > 99) return fail("Jersey number should be 0–99.");
   if (!uniformColor) return fail("Add the uniform color for this game.");
   const gameDate = body?.gameDate === undefined ? existing.gameDate : body.gameDate ? new Date(String(body.gameDate)) : null;
+  let tournamentId = existing.tournamentId;
+  if (body?.tournamentId !== undefined) {
+    const requested = String(body.tournamentId || "").trim();
+    if (!requested) tournamentId = null;
+    else {
+      const tournament = await prisma.tournament.findFirst({ where: { id: requested, familyId: user.familyId } });
+      if (!tournament) return fail("That tournament isn't in this family.", 404);
+      tournamentId = tournament.id;
+    }
+  }
   const updated = await prisma.game.update({
     where: { id },
     data: {
+      tournamentId,
       opponent: body?.opponent === undefined ? existing.opponent : String(body.opponent || "").trim() || null,
       gameDate: gameDate && !Number.isNaN(gameDate.getTime()) ? gameDate : null,
       jerseyNumber,

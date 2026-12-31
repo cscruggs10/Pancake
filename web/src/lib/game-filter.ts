@@ -3,6 +3,7 @@ export const CLIPS_GAME_KEY = "pancake.clipsGame";
 export type GameChip = {
   id: string;
   label: string;
+  tournamentId: string | null;
   raw: number;
   approved: number;
   edits: number;
@@ -28,9 +29,10 @@ export function clipBucket(clip: { stage: string }): "raw" | "approved" | null {
   return "raw";
 }
 
-export function clipsHref(tab: "raw" | "approved" | "edits", game: string | null) {
+export function clipsHref(tab: "raw" | "approved" | "edits", game: string | null, tournament?: string | null) {
   const params = new URLSearchParams();
   if (tab !== "raw") params.set("tab", tab);
+  if (tournament) params.set("tournament", tournament);
   if (game) params.set("game", game);
   const query = params.toString();
   return query ? `/app/clips?${query}` : "/app/clips";

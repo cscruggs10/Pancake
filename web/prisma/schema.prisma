@@ -15,6 +15,7 @@ model Family {
   users           User[]
   players         Player[]
   games           Game[]
+  tournaments     Tournament[]
   invites         Invite[]
   supportThreads  SupportThread[]
 }
@@ -62,10 +63,27 @@ model Player {
   games        Game[]
 }
 
+model Tournament {
+  id        String    @id @default(cuid())
+  familyId  String
+  family    Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  name      String
+  startsOn  DateTime?
+  endsOn    DateTime?
+  location  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  games     Game[]
+
+  @@index([familyId, createdAt])
+}
+
 model Game {
   id             String        @id @default(cuid())
   familyId       String
   family         Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  tournamentId   String?
+  tournament     Tournament?   @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
   playerId       String
   player         Player        @relation(fields: [playerId], references: [id], onDelete: Cascade)
   teamName       String?
@@ -100,6 +118,7 @@ model Game {
   jobs           Job[]
 
   @@index([familyId])
+  @@index([tournamentId])
 }
 
 model ScoreSample {

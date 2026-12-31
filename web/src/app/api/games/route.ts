@@ -32,9 +32,15 @@ export async function POST(request: Request) {
   if (!uniformColor) return fail("Add the uniform color for this game.");
   const teamSide = body?.teamSide === "right" ? "right" : "left";
   const gameDate = body?.gameDate ? new Date(String(body.gameDate)) : null;
+  const tournamentId = String(body?.tournamentId || "").trim();
+  const tournament = tournamentId
+    ? await prisma.tournament.findFirst({ where: { id: tournamentId, familyId: user.familyId } })
+    : null;
+  if (tournamentId && !tournament) return fail("That tournament isn't in this family.", 404);
   const game = await prisma.game.create({
     data: {
       familyId: user.familyId,
+      tournamentId: tournament?.id ?? null,
       playerId: player.id,
       teamName,
       opponent,

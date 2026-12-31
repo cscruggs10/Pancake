@@ -109,8 +109,18 @@ export type ClipDTO = {
   activities: ClipActivityDTO[];
 };
 
+export type TournamentDTO = {
+  id: string;
+  name: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  location: string | null;
+  createdAt: string;
+};
+
 export type GameDTO = {
   id: string;
+  tournamentId: string | null;
   playerId: string;
   teamName: string | null;
   opponent: string | null;

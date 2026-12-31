@@ -1,5 +1,6 @@
 import { GameScreen } from "@/components/GameScreen";
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { ownGame } from "@/lib/plays";
 import { toClip, toGame } from "@/lib/serializers";
 import { notFound } from "next/navigation";
@@ -15,5 +16,6 @@ export default async function GamePage({ params, searchParams }: { params: Promi
   const seed = query.add === "1"
     ? { setNumber: Number(query.set) || 1, scoreFor: Number(query.us) || 0, scoreAgainst: Number(query.them) || 0, actionLabel: query.action || null, note: query.note || null }
     : null;
-  return <GameScreen initialGame={await toGame(game)} initialClips={await Promise.all(game.clips.map((clip) => toClip(clip)))} initialSeed={seed} initialEditClientId={query.edit || null} />;
+  const tournaments = await prisma.tournament.findMany({ where: { familyId: user.familyId }, orderBy: { createdAt: "desc" } });
+  return <GameScreen initialGame={await toGame(game)} initialClips={await Promise.all(game.clips.map((clip) => toClip(clip)))} initialSeed={seed} initialEditClientId={query.edit || null} tournaments={tournaments.map((row) => ({ id: row.id, name: row.name, startsOn: row.startsOn ? row.startsOn.toISOString().slice(0, 10) : null, endsOn: row.endsOn ? row.endsOn.toISOString().slice(0, 10) : null, location: row.location, createdAt: row.createdAt.toISOString() }))} />;
 }

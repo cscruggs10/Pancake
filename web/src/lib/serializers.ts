@@ -82,6 +82,7 @@ export async function toGame(game: Game & { player: Player }): Promise<GameDTO> 
       : null;
   return {
     id: game.id,
+    tournamentId: game.tournamentId,
     playerId: game.playerId,
     teamName: game.teamName,
     opponent: game.opponent,
