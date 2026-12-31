@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { RETRY_COOLDOWN_MS, isStale } from "./job-health";
 import { enqueue, reclaimStaleJobs } from "./jobs";
 
+
 const CLIP_JOBS = ["resolve_clip", "render_clip", "process_plays"];
 
 function toWork(job: { id: string; status: string; progress: number; message: string | null; createdAt: Date; updatedAt: Date }): WorkDTO {
@@ -18,7 +19,6 @@ function toWork(job: { id: string; status: string; progress: number; message: st
 
 export async function attachClipWork<T extends ClipDTO>(clips: T[]): Promise<T[]> {
   if (!clips.length) return clips;
-  await reclaimStaleJobs();
   const clipIds = clips.map((clip) => clip.id);
   const gameIds = [...new Set(clips.map((clip) => clip.gameId))];
   const jobs = await prisma.job.findMany({

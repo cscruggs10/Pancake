@@ -1,10 +1,11 @@
-export const STALE_MS = 4 * 60 * 1000;
+export const STUCK_MS = 4 * 60 * 1000;
+export const STALE_MS = 8 * 60 * 1000;
 export const MAX_ATTEMPTS = 3;
 export const RETRY_COOLDOWN_MS = 60 * 1000;
 export const STUCK_COPY = "Taking longer than usual";
 export const GAVE_UP_COPY = "Pancake lost track of this one. Tap Try again.";
 
-export function isStale(updatedAt: Date | string, now = Date.now(), staleMs = STALE_MS) {
+export function isStale(updatedAt: Date | string, now = Date.now(), staleMs = STUCK_MS) {
   const at = typeof updatedAt === "string" ? Date.parse(updatedAt) : updatedAt.getTime();
   return Number.isFinite(at) && now - at >= staleMs;
 }

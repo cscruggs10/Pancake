@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isStale, phaseLabel, queueWaitLabel, reclaimDecision, workView } from "./job-health";
 
-test("a heartbeat older than four minutes is stale", () => {
+test("a heartbeat older than four minutes looks stuck", () => {
   const now = Date.parse("2026-12-31T05:00:00Z");
   assert.equal(isStale("2026-12-31T04:56:00Z", now), true);
   assert.equal(isStale("2026-12-31T04:57:00Z", now), false);
