@@ -115,7 +115,7 @@ Unit tests use a drawn scoreboard, not real game film.
 
 ```sh
 PYTHONPATH=worker python -m pytest tests -q
-cd web && npx tsx --test src/lib/play-merge.test.ts src/lib/nudge.test.ts src/lib/support.test.ts src/lib/job-health.test.ts
+cd web && npx tsx --test src/lib/play-merge.test.ts src/lib/nudge.test.ts src/lib/support.test.ts src/lib/job-health.test.ts src/lib/batch-share.test.ts
 ```
 
 With the app and Postgres running:

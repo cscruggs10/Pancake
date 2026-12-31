@@ -431,6 +431,22 @@ input[type="range"] { width: 100%; accent-color: #ff7a2f; }
 .save-phone .note { text-align: center; margin: 6px 0 0; }
 .play-row .clip-poster { width: 84px; height: 56px; aspect-ratio: auto; border-radius: 10px; flex: none; }
 .confirm-pop { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); background: #fffdf8; border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+.select-tools { display: flex; justify-content: flex-end; gap: 4px; }
+.select-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 800; }
+.select-check input { width: 22px; height: 22px; }
+.share-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 7;
+  background: #fffdf8;
+  border-radius: 18px;
+  padding: 10px;
+  box-shadow: var(--shadow);
+}
+.share-progress { margin: 8px 0 12px; }
+.page.has-share, main.page:has(.share-bar) { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
 .confirm-pop p { margin: 0 0 12px; font-weight: 800; }
 .frame-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .frame-nav button { flex: 1; min-height: 48px; }

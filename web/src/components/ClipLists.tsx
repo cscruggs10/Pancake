@@ -13,6 +13,7 @@ import { PancakeBot } from "./PancakeBot";
 import { ClipTabs } from "./ClipTabs";
 import { JobProgress } from "./JobProgress";
 import { PlayHeading } from "./PlayHeading";
+import { BatchShareBar, SelectCheck } from "./BatchShare";
 
 const STAGE_LABEL: Record<string, string> = {
   raw: "Raw",
@@ -39,6 +40,8 @@ export function ClipLists({ clips, tab, games = [], grouped = false, embedded = 
   const [stages, setStages] = useState<Record<string, string>>({});
   const [approving, setApproving] = useState<string | null>(null);
   const [extra, setExtra] = useState<Record<string, ClipActivityDTO[]>>({});
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   function eventsFor(clip: ClipDTO) {
     return [...(clip.activities || []), ...(extra[clip.id] || [])];
   }
@@ -79,9 +82,31 @@ export function ClipLists({ clips, tab, games = [], grouped = false, embedded = 
   const groups = grouped
     ? games.map((game) => ({ label: game.label, items: rows.filter((clip) => clip.gameId === game.id) })).filter((group) => group.items.length)
     : [{ label: null as string | null, items: rows }];
+  const shareItems = tab === "approved"
+    ? rows.filter((clip) => clip.rawUrl).map((clip) => ({
+        id: clip.id,
+        setNumber: clip.setNumber,
+        scoreFor: clip.scoreFor,
+        scoreAgainst: clip.scoreAgainst,
+        actionLabel: clip.actionLabel,
+        src: clip.rawUrl!,
+        recordPath: `/api/clips/${clip.id}`,
+      }))
+    : [];
 
   const body = (
     <>
+      {tab === "approved" && shareItems.length ? (
+        <BatchShareBar
+          items={shareItems}
+          selecting={selecting}
+          selectedIds={selectedIds}
+          onToggleSelect={() => { setSelecting((on) => !on); setSelectedIds([]); }}
+          onSelectAll={() => setSelectedIds(shareItems.map((item) => item.id))}
+          onClear={() => setSelectedIds([])}
+          onRecorded={(id, activity) => onRecorded(id, activity)}
+        />
+      ) : null}
       {rows.length === 0 ? (
         <section className="card">
           <PancakeBot mood="idle" />
@@ -97,6 +122,13 @@ export function ClipLists({ clips, tab, games = [], grouped = false, embedded = 
             const reviewLabel = approved ? "Approved" : clip.status === "ready" ? "Needs review" : clip.statusLabel;
             return (
               <article className="card" key={clip.id}>
+                {selecting && tab === "approved" && clip.rawUrl ? (
+                  <SelectCheck
+                    checked={selectedIds.includes(clip.id)}
+                    label={`Select set ${clip.setNumber}, ${clip.scoreFor}-${clip.scoreAgainst}`}
+                    onChange={() => setSelectedIds((ids) => ids.includes(clip.id) ? ids.filter((id) => id !== clip.id) : [...ids, clip.id])}
+                  />
+                ) : null}
                 <a href={`/app/clips/${clip.id}`} style={{ display: "block", textDecoration: "none" }}>
                   <ClipThumb clip={clip} />
                   <PlayHeading play={clip} />

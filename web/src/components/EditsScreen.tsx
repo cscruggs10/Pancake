@@ -10,6 +10,7 @@ import { PlayHeading } from "./PlayHeading";
 import { SaveToPhone } from "./SaveToPhone";
 import { ClipTabs } from "./ClipTabs";
 import type { GameChip } from "@/lib/game-filter";
+import { BatchShareBar, SelectCheck } from "./BatchShare";
 
 const DELETE_EDIT = "Delete this edit? The approved clip stays.";
 
@@ -17,6 +18,8 @@ export function EditsScreen({ edits, games = [], grouped = false, embedded = fal
   const [rows, setRows] = useState(edits);
   const [confirming, setConfirming] = useState<EditDTO | null>(null);
   const [extra, setExtra] = useState<Record<string, ClipActivityDTO[]>>({});
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
     setRows(edits);
@@ -42,8 +45,30 @@ export function EditsScreen({ edits, games = [], grouped = false, embedded = fal
   const groups = grouped
     ? games.map((game) => ({ label: game.label, items: shown.filter((edit) => edit.gameId === game.id) })).filter((group) => group.items.length)
     : [{ label: null as string | null, items: shown }];
+  const shareItems = shown
+    .filter((edit) => edit.status === "ready" && edit.videoUrl)
+    .map((edit) => ({
+      id: edit.id,
+      setNumber: edit.source.setNumber,
+      scoreFor: edit.source.scoreFor,
+      scoreAgainst: edit.source.scoreAgainst,
+      actionLabel: edit.source.actionLabel,
+      src: edit.videoUrl!,
+      recordPath: `/api/edits/${edit.id}`,
+    }));
   const body = (
     <>
+      {shareItems.length ? (
+        <BatchShareBar
+          items={shareItems}
+          selecting={selecting}
+          selectedIds={selectedIds}
+          onToggleSelect={() => { setSelecting((on) => !on); setSelectedIds([]); }}
+          onSelectAll={() => setSelectedIds(shareItems.map((item) => item.id))}
+          onClear={() => setSelectedIds([])}
+          onRecorded={(id, activity) => setExtra((current) => ({ ...current, [id]: [...(current[id] || []), activity] }))}
+        />
+      ) : null}
       {shown.length === 0 ? (
         <section className="card">
           <PancakeBot mood="idle" />
@@ -59,6 +84,13 @@ export function EditsScreen({ edits, games = [], grouped = false, embedded = fal
         const poster = edit.posterUrl || edit.sourcePosterUrl;
         return (
           <article className="card" id={edit.id} key={edit.id}>
+            {selecting && ready ? (
+              <SelectCheck
+                checked={selectedIds.includes(edit.id)}
+                label={`Select set ${edit.source.setNumber}, ${edit.source.scoreFor}-${edit.source.scoreAgainst}`}
+                onChange={() => setSelectedIds((ids) => ids.includes(edit.id) ? ids.filter((id) => id !== edit.id) : [...ids, edit.id])}
+              />
+            ) : null}
             {ready ? (
               <div className={edit.aspect === "vertical" ? "edit-play vertical" : "edit-play"}>
                 <ClipPlayer src={edit.videoUrl} poster={poster} />
