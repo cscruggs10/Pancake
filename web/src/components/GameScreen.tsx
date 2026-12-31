@@ -165,11 +165,18 @@ export function GameScreen({
           <ClipThumb clip={clip} />
           <div className="meta">
             <span>{clip.status === "ready" || clip.status === "suggested" ? "Found" : clip.status === "not_found" ? "Not on the scoreboard yet" : "Finding this play"} · {clip.statusLabel}</span>
-            <JobProgress clipId={clip.id} status={clip.status} work={clip.work} />
           </div>
           <button className="text-btn" type="button" onClick={() => { setEditing(clip); setSeed(null); setAdding(true); }}>Edit play</button>
           <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>
         </div>
+        <JobProgress clipId={clip.id} status={clip.status} work={clip.work} onRetried={() => {
+          void fetch(`/api/games/${game.id}`).then(async (response) => {
+            if (!response.ok) return;
+            const data = await response.json();
+            setGame(data.game);
+            setClips(data.clips);
+          });
+        }} />
       </div>
     ));
   }

@@ -269,7 +269,8 @@ nextjs-portal { display: none !important; }
   font-weight: 800;
 }
 .status-pill.failed { background: #fde8e4; color: var(--danger); }
-.job-progress { margin-top: 8px; }
+.job-progress { margin-top: 8px; width: 100%; }
+.play-block .job-progress { padding-bottom: 8px; }
 .job-track {
   height: 10px;
   border-radius: 999px;
