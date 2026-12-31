@@ -5,7 +5,6 @@ import subprocess
 from pathlib import Path
 
 from worker.clip import cut_clip, poster_jpeg, poster_moment, probe
-from worker.render_vertical import render_vertical
 
 
 def _burn_title(src: str, dest: Path, title: str) -> None:
@@ -39,42 +38,21 @@ def render_edit_file(
     width: int,
     progress=None,
 ) -> dict:
-    caption = (title or "").strip() or None
-    if aspect == "wide":
-        if progress:
-            progress(1, 4)
-        cut_clip(src, dest, start, end)
-        if caption:
-            decorated = str(Path(dest).with_name("titled.mp4"))
-            _burn_title(dest, Path(decorated), caption)
-            dest_final = decorated
-        else:
-            dest_final = dest
-        if progress:
-            progress(3, 4)
-    else:
-        crop = 810 * max(1, width) / 1920
-        center = {"left": crop / 2, "right": width - crop / 2}.get(framing, width / 2)
-        render_vertical(
-            src,
-            dest,
-            start,
-            end,
-            [{"t": start, "x": center}, {"t": end, "x": center}],
-            scoreboard,
-            upscale=False,
-            progress=progress,
-            score_strip=True,
-            caption=caption,
-        )
-        dest_final = dest
+    # Trim only: keep the source framing. Crop, title, and the score band are not applied.
+    del aspect, framing, title, scoreboard, width
+    if progress:
+        progress(1, 4)
+    cut_clip(src, dest, start, end)
+    dest_final = dest
+    if progress:
+        progress(3, 4)
     meta = probe(dest_final)
     poster_jpeg(dest_final, poster, poster_moment(float(meta.get("duration") or (end - start))))
     if progress:
         progress(4, 4)
     return {
         "path": dest_final,
-        "width": 1080 if aspect != "wide" else int(meta["width"]),
-        "height": 1920 if aspect != "wide" else int(meta["height"]),
+        "width": int(meta["width"]),
+        "height": int(meta["height"]),
         "duration": float(meta.get("duration") or max(0.4, end - start)),
     }

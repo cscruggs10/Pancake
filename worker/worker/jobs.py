@@ -91,6 +91,7 @@ def run_job(api: Api, job: dict) -> None:
         "release_game": _release,
         "preview_frames": _preview_frames,
         "clip_poster": _clip_poster,
+        "clip_preview": _clip_preview,
     }
     handler = handlers.get(kind)
     if not handler:
@@ -450,6 +451,26 @@ def _vertical(api: Api, job: dict) -> None:
         key = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/{suffix}"
         api.upload(str(dest), key, "video/mp4")
         api.complete(job["id"], {"storageKey": key, "width": 1080, "height": 1920})
+    except Cancelled:
+        return
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _clip_preview(api: Api, job: dict) -> None:
+    """Cut the editor window, including 10s before and after the approved clip. The full game stays on this box."""
+    payload = job["payload"]
+    tmp = Path(tempfile.mkdtemp(prefix="pancake-preview-"))
+    try:
+        src = tmp / "original.mp4"
+        get_source(api, job, src)
+        dest = tmp / "preview.mp4"
+        start, end = float(payload["startSec"]), float(payload["endSec"])
+        _check(api, job, 20, "Cutting the trim preview")
+        cut_clip(str(src), str(dest), start, end)
+        key = f"{job['familyId']}/{job['gameId']}/clips/{job['clipId']}/preview.mp4"
+        api.upload(str(dest), key, "video/mp4")
+        api.complete(job["id"], {"previewKey": key, "previewStartSec": start})
     except Cancelled:
         return
     finally:

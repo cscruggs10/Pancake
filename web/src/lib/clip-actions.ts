@@ -3,6 +3,7 @@ import type { User } from "@prisma/client";
 import { providerEnabled, PROVIDERS, windowFromOffsets, type ProviderId } from "./constants";
 import { upscaleAllowed } from "./upscale";
 import { prisma } from "./db";
+import { queueClipPreview } from "./clip-preview";
 import { enqueue } from "./jobs";
 import { postToProvider, uploadYouTubeShort } from "./posting";
 import { removeClip } from "./plays";
@@ -55,6 +56,7 @@ export async function reviewClip(user: User, id: string, decision: "approved" | 
     where: { id },
     data: { reviewStatus: decision, stage: decision === "approved" ? "approved" : "rejected" },
   });
+  if (decision === "approved") await queueClipPreview(clip.id, user.familyId);
   return decision;
 }
 

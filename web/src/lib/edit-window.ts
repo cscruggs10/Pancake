@@ -25,6 +25,15 @@ export function clampEditRange(startSec: number, endSec: number, window: EditWin
   };
 }
 
+export function nudgeTime(value: number, delta: number, min: number, max: number) {
+  const next = Math.min(max, Math.max(min, value + delta));
+  return Math.round(next * 10) / 10;
+}
+
+export function previewTime(gameTime: number, previewStart: number) {
+  return Math.max(0, gameTime - previewStart);
+}
+
 export function editRangeError(startSec: number, endSec: number, window: EditWindow) {
   if (!Number.isFinite(startSec) || !Number.isFinite(endSec)) return "Choose a start and end.";
   if (startSec < window.minStart - 0.05 || endSec > window.maxEnd + 0.05) {

@@ -101,6 +101,8 @@ export type ClipDTO = {
   rawUrl: string | null;
   thumbUrl: string | null;
   posterUrl: string | null;
+  previewUrl: string | null;
+  previewStartSec: number | null;
   downloadUrl: string | null;
   downloadName: string;
   outputs: OutputDTO[];

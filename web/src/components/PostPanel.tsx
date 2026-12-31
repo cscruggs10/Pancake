@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PROVIDERS, actionLabel } from "@/lib/constants";
+import { SHARE_GATE_COPY, shareAllowed } from "@/lib/share-gate";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer } from "./ClipMedia";
 
@@ -20,6 +21,7 @@ export function PostPanel({ clip, version, recordPath }: { clip: ClipDTO | null;
 function Poster({ clip, version, recordPath }: { clip: ClipDTO; version: "raw" | "edit"; recordPath?: string }) {
   const [providers, setProviders] = useState<string[]>(["instagram"]);
   const [message, setMessage] = useState("");
+  const [gate, setGate] = useState(false);
   const url = version === "edit" && clip.editUrl ? clip.editUrl : clip.rawUrl;
   const stage = clip.stage === "posted" ? "Posted" : clip.stage === "editing" ? "Editing" : "Ready to post";
 
@@ -32,7 +34,8 @@ function Poster({ clip, version, recordPath }: { clip: ClipDTO; version: "raw" |
   }
 
   async function share() {
-    if (!url) return;
+    if (!url || !shareAllowed(true)) return;
+    setGate(false);
     try {
       const response = await fetch(url);
       const blob = await response.blob();
@@ -80,7 +83,15 @@ function Poster({ clip, version, recordPath }: { clip: ClipDTO; version: "raw" |
           <button key={provider.id} type="button" className={providers.includes(provider.id) ? "chip on" : "chip"} onClick={() => setProviders((current) => current.includes(provider.id) ? current.filter((item) => item !== provider.id) : [...current, provider.id])}>{provider.label}</button>
         ))}
       </div>
-      <button className="btn btn-ghost btn-block" type="button" onClick={share}>Download or share</button>
+      <button className="btn btn-ghost btn-block" type="button" onClick={() => setGate(true)}>Download or share</button>
+      {gate ? (
+        <div className="confirm-pop" role="dialog" aria-label="Before you share">
+          <p>Before you share</p>
+          <p className="note">{SHARE_GATE_COPY}</p>
+          <button className="btn btn-court btn-block" type="button" onClick={() => void share()}>Share</button>
+          <button className="btn btn-ghost btn-block" type="button" onClick={() => setGate(false)}>Cancel</button>
+        </div>
+      ) : null}
       <button className="btn btn-court btn-block" type="button" style={{ marginTop: 8 }} onClick={post}>Post</button>
       {message ? <p className="banner">{message}</p> : null}
       <p className="note">Auto-post stays off until a platform is switched on. This tap never stores a social password.</p>

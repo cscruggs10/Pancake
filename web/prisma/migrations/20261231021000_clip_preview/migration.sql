@@ -1,0 +1,2 @@
+ALTER TABLE "Clip" ADD COLUMN "previewKey" TEXT;
+ALTER TABLE "Clip" ADD COLUMN "previewStartSec" DOUBLE PRECISION;

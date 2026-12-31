@@ -157,6 +157,8 @@ model Clip {
   rawKey         String?
   thumbKey       String?
   posterKey      String?
+  previewKey     String?
+  previewStartSec Float?
   deletedAt      DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt

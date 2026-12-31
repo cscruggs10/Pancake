@@ -80,9 +80,10 @@ export async function createClipEdit(
   const error = editRangeError(input.startSec, input.endSec, window);
   if (error) return { error };
   const range = clampEditRange(input.startSec, input.endSec, window);
-  const aspect = input.aspect === "wide" ? "wide" : "vertical";
-  const framing = ["left", "center", "right"].includes(input.framing) ? input.framing : "center";
-  const title = input.title.trim().slice(0, 80) || null;
+  // This pass trims the source at its native framing. Crop, title, and aspect stay unused.
+  const aspect = "wide";
+  const framing = "center";
+  const title = null;
   const edit = await prisma.clipEdit.create({
     data: {
       familyId: user.familyId,
@@ -112,7 +113,7 @@ export async function createClipEdit(
       aspect,
       framing,
       title,
-      scoreStrip: aspect === "vertical",
+      scoreStrip: false,
       scoreboard,
       width: clip.game.width || 1920,
     },

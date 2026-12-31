@@ -25,8 +25,10 @@ def test_edit_writes_a_new_file_and_poster():
     sentinel.write_bytes(b"approved-original")
     dest = folder / "edits" / "one" / "video.mp4"
     poster = folder / "edits" / "one" / "poster.jpg"
-    rendered = render_edit_file(str(src), str(dest), str(poster), 0.2, 1.2, "wide", "center", None, None, 320)
+    rendered = render_edit_file(str(src), str(dest), str(poster), 0.2, 1.2, "vertical", "left", "Title", None, 320)
     assert Path(rendered["path"]).exists()
     assert poster.exists() and poster.stat().st_size > 100
     assert sentinel.read_bytes() == b"approved-original"
     assert rendered["duration"] > 0.5
+    assert rendered["width"] == 320
+    assert rendered["height"] == 180

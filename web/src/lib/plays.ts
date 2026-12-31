@@ -61,6 +61,7 @@ async function wipeClipFiles(clipId: string) {
   await removeKey(clip.rawKey);
   await removeKey(clip.thumbKey);
   await removeKey(clip.posterKey);
+  await removeKey(clip.previewKey);
   await removeKey(clip.editKey);
   for (const output of clip.outputs) await removeKey(output.storageKey);
   if (clip.outputs.length) await prisma.output.deleteMany({ where: { clipId } });

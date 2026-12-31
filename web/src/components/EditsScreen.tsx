@@ -70,7 +70,7 @@ export function EditsScreen({ edits, games = [], grouped = false, embedded = fal
             {edit.title ? <p className="note">{edit.title}</p> : null}
             {edit.source.playerName ? <p className="note">{edit.source.playerName}</p> : null}
             <p className="activity-badges">
-              <span className="activity-badge">{edit.aspect === "vertical" ? "Vertical" : "16:9"}</span>
+              <span className="activity-badge">{edit.aspect === "vertical" ? "Vertical" : "Trim"}</span>
               <span className="activity-badge">{edit.durationSec.toFixed(1)}s</span>
               {edit.framing !== "center" && edit.aspect === "vertical" ? <span className="activity-badge">{edit.framing}</span> : null}
             </p>

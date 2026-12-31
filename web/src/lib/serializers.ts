@@ -66,6 +66,8 @@ export async function toClip(clip: ClipWithOutputs): Promise<ClipDTO> {
     rawUrl: clip.rawKey ? await signedGet(clip.rawKey) : null,
     thumbUrl: clip.thumbKey ? await signedGet(clip.thumbKey) : null,
     posterUrl: clip.posterKey ? await signedGet(clip.posterKey) : clip.thumbKey ? await signedGet(clip.thumbKey) : null,
+    previewUrl: clip.previewKey ? await signedGet(clip.previewKey) : null,
+    previewStartSec: clip.previewStartSec,
     downloadUrl: clip.rawKey ? `${await signedGet(clip.rawKey, undefined, "1")}&name=${encodeURIComponent(phoneFileName(clip))}` : null,
     downloadName: `pancake-set${clip.setNumber}-${clip.scoreFor}-${clip.scoreAgainst}-${safeName(action)}.mp4`,
     outputs: await Promise.all(clip.outputs.map((output) => toOutput(output))),

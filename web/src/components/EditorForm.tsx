@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { editWindow } from "@/lib/edit-window";
+import { editWindow, nudgeTime, previewTime } from "@/lib/edit-window";
 import { clipsHref } from "@/lib/game-filter";
 import type { ClipDTO } from "@/lib/types";
 import { PlayHeading } from "./PlayHeading";
@@ -10,30 +10,79 @@ import { PlayHeading } from "./PlayHeading";
 export function EditorForm({ clip, durationSec }: { clip: ClipDTO; durationSec: number | null }) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<"start" | "end" | null>(null);
   const window = useMemo(() => {
     if (clip.startSec == null || clip.endSec == null) return null;
     return editWindow({ startSec: clip.startSec, endSec: clip.endSec }, durationSec);
   }, [clip.startSec, clip.endSec, durationSec]);
   const [startSec, setStartSec] = useState(window?.originStart ?? 0);
   const [endSec, setEndSec] = useState(window?.originEnd ?? 1);
-  const [aspect, setAspect] = useState<"vertical" | "wide">(clip.editAspect === "wide" ? "wide" : "vertical");
-  const [framing, setFraming] = useState(clip.editFraming || "center");
-  const [title, setTitle] = useState("");
+  const [previewUrl, setPreviewUrl] = useState(clip.previewUrl);
+  const [previewStart, setPreviewStart] = useState(clip.previewStartSec);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const padded = Boolean(previewUrl && previewStart != null);
+  const src = padded ? previewUrl : clip.rawUrl;
+  const origin = padded && previewStart != null ? previewStart : (window?.originStart ?? 0);
+
   useEffect(() => {
+    if (previewUrl || !window) return;
+    const timer = setInterval(async () => {
+      const response = await fetch(`/api/clips/${clip.id}`);
+      const data = await response.json().catch(() => null);
+      if (data?.clip?.previewUrl) {
+        setPreviewUrl(data.clip.previewUrl);
+        setPreviewStart(data.clip.previewStartSec);
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [clip.id, previewUrl, window]);
+
+  function seek(gameTime: number) {
     const video = videoRef.current;
-    if (!video || !window) return;
-    const relative = startSec - window.originStart;
-    if (relative < 0) return;
-    const seek = () => {
-      const limit = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : relative;
-      video.currentTime = Math.min(Math.max(0, relative), limit);
+    if (!video) return;
+    const next = previewTime(gameTime, origin);
+    const limit = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : next;
+    video.currentTime = Math.min(next, limit);
+  }
+
+  function timeFromClientX(clientX: number) {
+    const track = trackRef.current;
+    if (!track || !window) return window?.minStart ?? 0;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    return window.minStart + ratio * (window.maxEnd - window.minStart);
+  }
+
+  function moveHandle(which: "start" | "end", gameTime: number) {
+    if (!window) return;
+    if (which === "start") {
+      const next = nudgeTime(gameTime, 0, window.minStart, endSec - 0.4);
+      setStartSec(next);
+      seek(next);
+    } else {
+      const next = nudgeTime(gameTime, 0, startSec + 0.4, window.maxEnd);
+      setEndSec(next);
+      seek(next);
+    }
+  }
+
+  function playRange() {
+    const video = videoRef.current;
+    if (!video) return;
+    seek(startSec);
+    const stopAt = previewTime(endSec, origin);
+    const onTime = () => {
+      if (video.currentTime >= stopAt - 0.04) {
+        video.pause();
+        video.removeEventListener("timeupdate", onTime);
+      }
     };
-    if (video.readyState >= 1) seek();
-    else video.addEventListener("loadedmetadata", seek, { once: true });
-  }, [startSec, window]);
+    video.addEventListener("timeupdate", onTime);
+    void video.play();
+  }
 
   if (!window || clip.startSec == null || clip.endSec == null) {
     return (
@@ -50,8 +99,6 @@ export function EditorForm({ clip, durationSec }: { clip: ClipDTO; durationSec: 
   const originWidth = ((window.originEnd - window.originStart) / span) * 100;
   const selectLeft = ((startSec - window.minStart) / span) * 100;
   const selectWidth = ((endSec - startSec) / span) * 100;
-  const earlier = Math.max(0, window.originStart - startSec);
-  const later = Math.max(0, endSec - window.originEnd);
   const length = Math.max(0.4, endSec - startSec);
 
   async function save() {
@@ -60,7 +107,7 @@ export function EditorForm({ clip, durationSec }: { clip: ClipDTO; durationSec: 
     const response = await fetch(`/api/clips/${clip.id}/edits`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ startSec, endSec, aspect, framing, title }),
+      body: JSON.stringify({ startSec, endSec }),
     });
     const data = await response.json().catch(() => ({}));
     setSaving(false);
@@ -73,56 +120,73 @@ export function EditorForm({ clip, durationSec }: { clip: ClipDTO; durationSec: 
   }
 
   return (
-    <main className="page">
+    <main className="page" style={{ paddingBottom: 140 }}>
       <a href={`/app/clips/${clip.id}`}>Back to the approved clip</a>
-      <h1>Make an edit</h1>
+      <h1>Trim</h1>
       <PlayHeading play={clip} />
       <p className="sub">This makes a new video. The approved clip stays as it is.</p>
-      <video
-        ref={videoRef}
-        className="clip-player"
-        poster={clip.posterUrl || clip.thumbUrl || undefined}
-        controls
-        playsInline
-        preload="metadata"
-      >
-        {clip.rawUrl ? <source src={`${clip.rawUrl}#t=0.1`} type="video/mp4" /> : null}
+      <video key={src || "none"} ref={videoRef} className="clip-player" poster={clip.posterUrl || clip.thumbUrl || undefined} playsInline preload="metadata" controls>
+        {src ? <source src={src} type="video/mp4" /> : null}
       </video>
+      <button className="btn btn-primary btn-block" type="button" onClick={playRange}>Play this trim</button>
+      {!padded ? <p className="note">The seconds before and after this clip are still being prepared. You can trim the approved clip now.</p> : null}
       <section className="card">
-        <div className="trim-track" aria-hidden="true">
+        <div
+          className="trim-track trim-touch"
+          ref={trackRef}
+          onPointerMove={(event) => {
+            if (!dragRef.current) return;
+            moveHandle(dragRef.current, timeFromClientX(event.clientX));
+          }}
+          onPointerUp={() => { dragRef.current = null; }}
+          onPointerCancel={() => { dragRef.current = null; }}
+        >
           <div className="trim-origin" style={{ left: `${originLeft}%`, width: `${originWidth}%` }} />
           <div className="trim-select" style={{ left: `${selectLeft}%`, width: `${selectWidth}%` }} />
+          <button
+            type="button"
+            className="trim-handle"
+            style={{ left: `${selectLeft}%` }}
+            aria-label="Trim start"
+            onPointerDown={(event) => {
+              dragRef.current = "start";
+              event.currentTarget.setPointerCapture(event.pointerId);
+              seek(startSec);
+            }}
+            onPointerMove={(event) => {
+              if (dragRef.current === "start") moveHandle("start", timeFromClientX(event.clientX));
+            }}
+          />
+          <button
+            type="button"
+            className="trim-handle"
+            style={{ left: `${selectLeft + selectWidth}%` }}
+            aria-label="Trim end"
+            onPointerDown={(event) => {
+              dragRef.current = "end";
+              event.currentTarget.setPointerCapture(event.pointerId);
+              seek(endSec);
+            }}
+            onPointerMove={(event) => {
+              if (dragRef.current === "end") moveHandle("end", timeFromClientX(event.clientX));
+            }}
+          />
         </div>
-        <label className="field">
-          <span>Start · {startSec.toFixed(1)}s</span>
-          <input type="range" min={window.minStart} max={Math.max(window.minStart, endSec - 0.4)} step={0.1} value={startSec} onChange={(event) => setStartSec(Math.min(Number(event.target.value), endSec - 0.4))} />
-        </label>
-        <label className="field">
-          <span>End · {endSec.toFixed(1)}s</span>
-          <input type="range" min={Math.min(window.maxEnd, startSec + 0.4)} max={window.maxEnd} step={0.1} value={endSec} onChange={(event) => setEndSec(Math.max(Number(event.target.value), startSec + 0.4))} />
-        </label>
-        <p className="note">{length.toFixed(1)}s{earlier > 0.05 ? ` · starts ${earlier.toFixed(1)}s earlier` : ""}{later > 0.05 ? ` · ends ${later.toFixed(1)}s later` : ""}</p>
-        {earlier > 0.05 || later > 0.05 ? <p className="note">Seconds outside the approved clip come from the full game when this renders.</p> : null}
-        <div className="chips">
-          <button type="button" className={aspect === "wide" ? "chip on" : "chip"} onClick={() => setAspect("wide")}>16:9</button>
-          <button type="button" className={aspect === "vertical" ? "chip on" : "chip"} onClick={() => setAspect("vertical")}>Vertical</button>
+        <p className="note">Start {startSec.toFixed(1)}s · End {endSec.toFixed(1)}s · {length.toFixed(1)}s</p>
+        <div className="nudge-row">
+          <span>Start</span>
+          {[-1, -0.1, 0.1, 1].map((delta) => (
+            <button key={`s${delta}`} type="button" onClick={() => moveHandle("start", startSec + delta)}>{delta > 0 ? `+${delta}` : delta}s</button>
+          ))}
         </div>
-        {aspect === "vertical" ? (
-          <>
-            <p className="note">Left and right mean that side of the camera frame. Vertical adds one score strip on a solid band.</p>
-            <div className="chips">
-              {["left", "center", "right"].map((item) => (
-                <button key={item} type="button" className={framing === item ? "chip on" : "chip"} onClick={() => setFraming(item)}>{item}</button>
-              ))}
-            </div>
-          </>
-        ) : null}
-        <label className="field">
-          <span>Title, optional</span>
-          <input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} placeholder="Set 2 kill" />
-        </label>
+        <div className="nudge-row">
+          <span>End</span>
+          {[-1, -0.1, 0.1, 1].map((delta) => (
+            <button key={`e${delta}`} type="button" onClick={() => moveHandle("end", endSec + delta)}>{delta > 0 ? `+${delta}` : delta}s</button>
+          ))}
+        </div>
         {message ? <p className="note">{message}</p> : null}
-        <button className="btn btn-court btn-block" type="button" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save edit"}</button>
+        <button className="btn btn-court btn-block" type="button" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save trim"}</button>
       </section>
     </main>
   );

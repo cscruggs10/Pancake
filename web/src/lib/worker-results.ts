@@ -22,6 +22,7 @@ export async function applyComplete(job: Job, result: Record<string, unknown>) {
     /* The worker already deleted its local copy. The server file, if any, is purged below. */
   }   else if (job.type === "preview_frames") await finishPreviewFrames(job, result);
   else if (job.type === "clip_poster") await finishPoster(job, result);
+  else if (job.type === "clip_preview") await finishClipPreview(job, result);
   else throw new Error(`Unknown job ${job.type}`);
   await prisma.job.update({
     where: { id: job.id },
@@ -192,6 +193,17 @@ async function finishPoster(job: Job, result: Record<string, unknown>) {
     data: {
       posterKey: result.posterKey,
       thumbKey: typeof result.thumbKey === "string" ? result.thumbKey : result.posterKey,
+    },
+  });
+}
+
+async function finishClipPreview(job: Job, result: Record<string, unknown>) {
+  if (!job.clipId || typeof result.previewKey !== "string") return;
+  await prisma.clip.update({
+    where: { id: job.clipId },
+    data: {
+      previewKey: result.previewKey,
+      previewStartSec: result.previewStartSec == null ? null : Number(result.previewStartSec),
     },
   });
 }
