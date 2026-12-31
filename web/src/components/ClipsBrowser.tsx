@@ -46,6 +46,12 @@ export function ClipsBrowser({
   const visibleGames = games.filter((game) => gameIds.has(game.id));
 
   useEffect(() => {
+    if (!clips.some((clip) => ["logged", "queued", "finding", "rendering"].includes(clip.status))) return;
+    const timer = window.setInterval(() => router.refresh(), 3000);
+    return () => window.clearInterval(timer);
+  }, [clips, router]);
+
+  useEffect(() => {
     if (urlTournament || urlGame) {
       localStorage.setItem(TOURNAMENT_KEY, selectedTournament);
       localStorage.setItem(GAME_KEY, selectedGame);

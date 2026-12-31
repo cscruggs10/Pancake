@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROVIDERS } from "@/lib/constants";
 import { PlayHeading } from "./PlayHeading";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer } from "./ClipMedia";
+import { JobProgress } from "./JobProgress";
 
 export default function ClipReview({ clip: initial }: { clip: ClipDTO }) {
   const router = useRouter();
@@ -14,7 +15,13 @@ export default function ClipReview({ clip: initial }: { clip: ClipDTO }) {
   const [end, setEnd] = useState(initial.endSec ?? 0);
   const [message, setMessage] = useState("");
   const [providers, setProviders] = useState<string[]>(["instagram"]);
-  const busy = clip.status === "rendering" || clip.status === "queued";
+  const busy = clip.status === "rendering" || clip.status === "queued" || clip.status === "finding";
+
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(() => void reload(), 3000);
+    return () => window.clearInterval(timer);
+  }, [busy, clip.id]);
 
   async function reload() {
     const response = await fetch(`/api/clips/${clip.id}`);
@@ -87,6 +94,7 @@ export default function ClipReview({ clip: initial }: { clip: ClipDTO }) {
       <p className="sub">{clip.statusLabel}{clip.reviewStatus === "approved" ? " · Approved" : ""}</p>
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}
       {clip.error ? <p className="error">{clip.error}</p> : null}
+      <JobProgress clipId={clip.id} status={clip.status} work={clip.work} onRetried={() => void reload()} />
       {message ? <p className="note">{message}</p> : null}
       {clip.status === "suggested" ? (
         <div className="card">

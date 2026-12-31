@@ -171,7 +171,7 @@ def smooth_readings(readings: list[Reading]) -> list[Reading]:
     return assign_sets(kept)
 
 
-def sample_video(path: str, box: dict, step: float = 1.0) -> list[Reading]:
+def sample_video(path: str, box: dict, step: float = 1.0, progress=None) -> list[Reading]:
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise RuntimeError(f"could not open video: {path}")
@@ -189,6 +189,8 @@ def sample_video(path: str, box: dict, step: float = 1.0) -> list[Reading]:
         crop = frame[y : y + h, x : x + w]
         set_number, left, right, raw = read_crop(crop)
         readings.append(Reading(round(t, 3), set_number, left, right, raw))
+        if progress and duration and int(t) % 15 == 0:
+            progress(t, duration)
         t += step
     cap.release()
     return readings

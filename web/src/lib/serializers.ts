@@ -72,6 +72,7 @@ export async function toClip(clip: ClipWithOutputs): Promise<ClipDTO> {
     downloadName: `pancake-set${clip.setNumber}-${clip.scoreFor}-${clip.scoreAgainst}-${safeName(action)}.mp4`,
     outputs: await Promise.all(clip.outputs.map((output) => toOutput(output))),
     activities: (clip.activities || []).map((activity) => toActivity(activity)),
+    work: null,
   };
 }
 

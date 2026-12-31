@@ -3,6 +3,7 @@ import { RawReview } from "@/components/RawReview";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { listEdits } from "@/lib/edits";
+import { attachClipWork } from "@/lib/clip-work";
 import { toClip } from "@/lib/serializers";
 import { notFound } from "next/navigation";
 
@@ -16,7 +17,7 @@ export default async function ClipPage({ params }: { params: Promise<{ id: strin
     include: { outputs: true, activities: { where: { editId: null }, include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" } } },
   });
   if (!clip) notFound();
-  const dto = await toClip(clip);
+  const [dto] = await attachClipWork([await toClip(clip)]);
   if (["approved", "editing", "ready_to_post", "posted"].includes(clip.stage)) {
     return <ApprovedActions clip={dto} edits={await listEdits(user.familyId, clip.id)} />;
   }

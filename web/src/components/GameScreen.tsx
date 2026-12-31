@@ -11,6 +11,7 @@ import { DeleteConfirm } from "./DeleteConfirm";
 import { LiveLogger } from "./LiveLogger";
 import { PancakeBot } from "./PancakeBot";
 import { ClipThumb } from "./ClipMedia";
+import { JobProgress } from "./JobProgress";
 import { PlayHeading } from "./PlayHeading";
 import { ScoreboardMark } from "./ScoreboardMark";
 
@@ -164,6 +165,7 @@ export function GameScreen({
           <ClipThumb clip={clip} />
           <div className="meta">
             <span>{clip.status === "ready" || clip.status === "suggested" ? "Found" : clip.status === "not_found" ? "Not on the scoreboard yet" : "Finding this play"} · {clip.statusLabel}</span>
+            <JobProgress clipId={clip.id} status={clip.status} work={clip.work} />
           </div>
           <button className="text-btn" type="button" onClick={() => { setEditing(clip); setSeed(null); setAdding(true); }}>Edit play</button>
           <button className="text-btn" type="button" onClick={() => setConfirming(clip)}>Delete</button>

@@ -43,7 +43,7 @@ def test_get_source_uses_cache_and_remembers_a_link(tmp_path, monkeypatch):
 
     calls = {}
 
-    def fake_ytdlp(url, path):
+    def fake_ytdlp(url, path, *_args):
         calls["url"] = url
         path.write_bytes(b"fresh")
 

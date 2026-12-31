@@ -5,7 +5,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!workerOk(request)) return fail("Worker token rejected.", 401);
   const { id } = await context.params;
   const job = await prisma.job.findUnique({ where: { id } });
-  if (!job || job.status === "cancelled") return json({ cancel: true });
+  if (!job || job.status !== "running") return json({ cancel: true });
   const body = await request.json().catch(() => ({}));
   const progress = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
   const message = String(body.message || "").slice(0, 300);

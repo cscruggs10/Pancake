@@ -4,6 +4,7 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 export const prisma =
   globalForPrisma.prisma ??
-  new PrismaClient({ log: process.env.NODE_ENV === "development" ? ["error"] : ["error"] });
+  new PrismaClient({ log: ["error"] });
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// One client per process. A new client on every reload opens another pool and can stall requests.
+globalForPrisma.prisma = prisma;

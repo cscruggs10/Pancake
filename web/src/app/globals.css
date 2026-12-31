@@ -269,6 +269,19 @@ nextjs-portal { display: none !important; }
   font-weight: 800;
 }
 .status-pill.failed { background: #fde8e4; color: var(--danger); }
+.job-progress { margin-top: 8px; }
+.job-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #e7e1d6;
+  overflow: hidden;
+}
+.job-track span {
+  display: block;
+  height: 100%;
+  background: #1c1c1c;
+  border-radius: 999px;
+}
 .status-pill.ready { background: #e5f4ea; color: var(--court-deep); }
 .activity-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .activity-badge {

@@ -8,6 +8,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const job = await prisma.job.findUnique({ where: { id } });
   if (!job) return fail("Job not found.", 404);
   if (job.status === "cancelled") return json({ ok: true, cancel: true });
+  if (job.status !== "running") return fail("That job is no longer running.", 409);
   const body = await request.json().catch(() => ({}));
   try {
     await applyComplete(job, (body.result || {}) as Record<string, unknown>);

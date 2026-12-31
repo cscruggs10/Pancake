@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PlayHeading } from "./PlayHeading";
 import type { ClipDTO } from "@/lib/types";
 import { ClipPlayer } from "./ClipMedia";
+import { JobProgress } from "./JobProgress";
 
 function formatOffset(seconds: number) {
   const abs = Math.abs(seconds);
@@ -18,6 +19,16 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
   const [startOffset, setStartOffset] = useState(initial.startOffset || 0);
   const [endOffset, setEndOffset] = useState(initial.endOffset || 0);
   const [message, setMessage] = useState("");
+  const processing = ["logged", "queued", "finding", "rendering"].includes(clip.status);
+
+  useEffect(() => {
+    if (!processing) return;
+    const timer = window.setInterval(async () => {
+      const fresh = await fetch(`/api/clips/${clip.id}`);
+      if (fresh.ok) setClip((await fresh.json()).clip);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [processing, clip.id]);
 
   async function nudge(nextStart: number, nextEnd: number) {
     const start = Math.max(-120, Math.min(120, nextStart));
@@ -68,6 +79,11 @@ export function RawReview({ clip: initial }: { clip: ClipDTO }) {
       <p className="sub">{clip.stage === "suggested" ? "Check the score" : "Raw"}</p>
       {clip.matchNote ? <p className="banner">{clip.matchNote}</p> : null}
       {message ? <p className="note">{message}</p> : null}
+      {clip.error ? <p className="error">{clip.error}</p> : null}
+      <JobProgress clipId={clip.id} status={clip.status} work={clip.work} onRetried={async () => {
+        const fresh = await fetch(`/api/clips/${clip.id}`);
+        if (fresh.ok) setClip((await fresh.json()).clip);
+      }} />
       <ClipPlayer src={clip.rawUrl} poster={clip.posterUrl || clip.thumbUrl} />
       {clip.stage === "suggested" || clip.status === "suggested" ? (
         <button className="btn btn-court btn-block" type="button" onClick={() => act("accept")}>

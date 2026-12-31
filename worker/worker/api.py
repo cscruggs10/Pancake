@@ -2,8 +2,26 @@
 from __future__ import annotations
 
 import os
+import threading
+import time
 
 import requests
+
+# JSON calls to Pancake. A hung socket must not sit past the wall clock.
+API_CONNECT = 8
+API_READ = 20
+API_DEADLINE = 25
+API_TRIES = 3
+
+# File transfers can be slow and still healthy. The wall clock is the backstop
+# when a read timeout does not fire.
+FILE_READ = 60
+DOWNLOAD_DEADLINE = 20 * 60
+UPLOAD_DEADLINE = 15 * 60
+
+
+class ApiTimeout(RuntimeError):
+    """The call did not finish before its deadline."""
 
 
 class Api:
@@ -11,71 +29,141 @@ class Api:
         self.base = os.environ["WORKER_API_BASE"].rstrip("/")
         self.token = os.environ["WORKER_TOKEN"]
         self.worker_id = os.environ.get("WORKER_ID", "worker")
-        self.session = requests.Session()
-        self.session.headers["Authorization"] = f"Bearer {self.token}"
+        self.session = self._session()
+
+    def _session(self) -> requests.Session:
+        session = requests.Session()
+        session.headers["Authorization"] = f"Bearer {self.token}"
+        # A pooled socket can survive a deploy as a half-open connection.
+        session.headers["Connection"] = "close"
+        return session
+
+    def _reset_session(self) -> None:
+        try:
+            self.session.close()
+        except Exception:
+            pass
+        self.session = self._session()
 
     def claim(self) -> dict | None:
-        response = self.session.post(
-            f"{self.base}/api/worker/jobs/claim",
-            json={"workerId": self.worker_id},
-            timeout=60,
-        )
-        response.raise_for_status()
+        response = self._api("POST", "/api/worker/jobs/claim", json={"workerId": self.worker_id})
         return response.json().get("job")
 
     def progress(self, job_id: str, progress: int, message: str) -> bool:
-        response = self.session.post(
-            f"{self.base}/api/worker/jobs/{job_id}/progress",
+        response = self._api(
+            "POST",
+            f"/api/worker/jobs/{job_id}/progress",
             json={"progress": progress, "message": message},
-            timeout=60,
         )
-        response.raise_for_status()
         return bool(response.json().get("cancel"))
 
     def complete(self, job_id: str, result: dict) -> None:
-        response = self.session.post(
-            f"{self.base}/api/worker/jobs/{job_id}/complete",
-            json={"result": result},
-            timeout=120,
-        )
-        response.raise_for_status()
+        self._api("POST", f"/api/worker/jobs/{job_id}/complete", json={"result": result}, deadline=40)
 
     def fail(self, job_id: str, error: str) -> None:
-        response = self.session.post(
-            f"{self.base}/api/worker/jobs/{job_id}/fail",
-            json={"error": error[:4000]},
-            timeout=60,
-        )
-        response.raise_for_status()
+        self._api("POST", f"/api/worker/jobs/{job_id}/fail", json={"error": error[:4000]})
 
     def bundle(self, game_id: str) -> dict:
-        response = self.session.get(f"{self.base}/api/worker/games/{game_id}/bundle", timeout=60)
-        response.raise_for_status()
+        response = self._api("GET", f"/api/worker/games/{game_id}/bundle")
         return response.json()
 
     def download(self, url: str, dest: str) -> None:
         # Presigned S3 URLs must not receive the worker bearer token.
-        response = requests.get(url, stream=True, timeout=600)
-        response.raise_for_status()
-        with open(dest, "wb") as handle:
-            for chunk in response.iter_content(1024 * 1024):
-                if chunk:
-                    handle.write(chunk)
+        holder: dict = {}
+
+        def run() -> None:
+            session = requests.Session()
+            holder["session"] = session
+            response = session.get(url, stream=True, timeout=(API_CONNECT, FILE_READ), headers={"Connection": "close"})
+            holder["response"] = response
+            response.raise_for_status()
+            with open(dest, "wb") as handle:
+                for chunk in response.iter_content(1024 * 1024):
+                    if chunk:
+                        handle.write(chunk)
+            session.close()
+
+        self._call(run, deadline=DOWNLOAD_DEADLINE, label="download", holder=holder)
 
     def upload(self, path: str, key: str, content_type: str) -> str:
-        init = self.session.post(
-            f"{self.base}/api/worker/uploads/init",
+        init = self._api(
+            "POST",
+            "/api/worker/uploads/init",
             json={"key": key, "contentType": content_type},
-            timeout=60,
         )
-        init.raise_for_status()
         payload = init.json()
-        with open(path, "rb") as handle:
-            put = requests.put(
-                payload["uploadUrl"],
-                data=handle,
-                headers={"Content-Type": content_type},
-                timeout=3600,
-            )
-        put.raise_for_status()
+        size = os.path.getsize(path)
+        deadline = min(UPLOAD_DEADLINE, max(120, size / 200_000 + 60))
+        holder: dict = {}
+
+        def run() -> None:
+            session = requests.Session()
+            holder["session"] = session
+            with open(path, "rb") as handle:
+                put = session.put(
+                    payload["uploadUrl"],
+                    data=handle,
+                    headers={"Content-Type": content_type, "Connection": "close"},
+                    timeout=(API_CONNECT, FILE_READ),
+                )
+            holder["response"] = put
+            put.raise_for_status()
+            session.close()
+
+        self._call(run, deadline=deadline, label="upload", holder=holder)
         return payload["key"]
+
+    def _api(self, method: str, path: str, *, deadline: float = API_DEADLINE, **kwargs) -> requests.Response:
+        url = f"{self.base}{path}"
+        last: Exception | None = None
+        for attempt in range(API_TRIES):
+            try:
+                response = self._call(
+                    lambda: self.session.request(
+                        method,
+                        url,
+                        timeout=(API_CONNECT, API_READ),
+                        **kwargs,
+                    ),
+                    deadline=deadline,
+                    label=path,
+                )
+                if response.status_code >= 500 or response.status_code == 429:
+                    raise requests.HTTPError(f"{response.status_code} from {path}", response=response)
+                response.raise_for_status()
+                return response
+            except (ApiTimeout, requests.RequestException) as exc:
+                last = exc
+                self._reset_session()
+                if attempt + 1 == API_TRIES:
+                    break
+                time.sleep(min(8, 2**attempt))
+        raise ApiTimeout(f"{method} {path} failed after {API_TRIES} tries: {last}")
+
+    def _call(self, fn, *, deadline: float, label: str, holder: dict | None = None):
+        box: dict = {}
+
+        def run() -> None:
+            try:
+                box["value"] = fn()
+            except Exception as exc:  # noqa: BLE001
+                box["error"] = exc
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(deadline)
+        if thread.is_alive():
+            held = holder or {}
+            for key in ("response", "session"):
+                item = held.get(key)
+                if item is not None:
+                    try:
+                        item.close()
+                    except Exception:
+                        pass
+            self._reset_session()
+            thread.join(2)
+            raise ApiTimeout(f"{label} passed its {deadline:.0f}s deadline")
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")

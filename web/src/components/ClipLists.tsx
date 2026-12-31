@@ -11,6 +11,7 @@ import { DeleteConfirm } from "./DeleteConfirm";
 import { SaveToPhone } from "./SaveToPhone";
 import { PancakeBot } from "./PancakeBot";
 import { ClipTabs } from "./ClipTabs";
+import { JobProgress } from "./JobProgress";
 import { PlayHeading } from "./PlayHeading";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -104,6 +105,7 @@ export function ClipLists({ clips, tab, games = [], grouped = false, embedded = 
                   <p className={`status-pill ${approved ? "ready" : ""}`}>{reviewLabel}</p>
                   {approved ? <ActivityBadges events={eventsFor(clip)} /> : null}
                 </a>
+                {approved ? null : <JobProgress clipId={clip.id} status={clip.status} work={clip.work} onRetried={() => router.refresh()} />}
                 {clip.status === "ready" && !approved ? (
                   <button className="btn btn-court btn-block" type="button" disabled={approving === clip.id} onClick={() => void approve(clip)}>Approve</button>
                 ) : null}

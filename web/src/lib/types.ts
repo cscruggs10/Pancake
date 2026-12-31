@@ -107,6 +107,16 @@ export type ClipDTO = {
   downloadName: string;
   outputs: OutputDTO[];
   activities: ClipActivityDTO[];
+  work?: WorkDTO | null;
+};
+
+export type WorkDTO = {
+  jobId: string;
+  status: string;
+  progress: number;
+  message: string | null;
+  createdAt: string;
+  heartbeatAt: string;
 };
 
 export type TournamentDTO = {

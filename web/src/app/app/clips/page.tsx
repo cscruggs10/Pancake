@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { listEdits } from "@/lib/edits";
 import { clipBucket, gameChipLabel, type GameChip } from "@/lib/game-filter";
+import { attachClipWork } from "@/lib/clip-work";
 import { toClip } from "@/lib/serializers";
 import { resolveClipScope } from "@/lib/tournaments";
 
@@ -33,7 +34,7 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
     if (chip) chip.edits += 1;
   }
   const scope = resolveClipScope(tournamentRows, gameRows, tournament, game);
-  const rows = await Promise.all(clips.map(async (clip) => ({ ...(await toClip(clip)), playerName: clip.game.player.name })));
+  const rows = await attachClipWork(await Promise.all(clips.map(async (clip) => ({ ...(await toClip(clip)), playerName: clip.game.player.name }))));
   return (
     <ClipsBrowser
       tournaments={tournamentRows.map((row) => ({ id: row.id, name: row.name }))}

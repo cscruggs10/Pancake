@@ -46,7 +46,7 @@ def get_source(api: Api, job: dict, dest: Path, server_url: str | None = None, s
         print(f"downloading full video from source for {game_id}", flush=True)
         _remember_source(game_id, str(url))
         cached.parent.mkdir(parents=True, exist_ok=True)
-        _ytdlp(str(url), cached)
+        _ytdlp(str(url), cached, api, job)
         if dest.exists() or dest.is_symlink():
             dest.unlink()
         os.symlink(cached, dest)
@@ -228,8 +228,8 @@ def _ingest(api: Api, job: dict) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _ytdlp(url: str, dest: Path) -> None:
-    proc = subprocess.run(
+def _ytdlp(url: str, dest: Path, api: Api | None = None, job: dict | None = None) -> None:
+    proc = subprocess.Popen(
         [
             "yt-dlp",
             "--no-playlist",
@@ -238,11 +238,21 @@ def _ytdlp(url: str, dest: Path) -> None:
             "-o", str(dest),
             url,
         ],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
     )
+    waited = 0
+    while proc.poll() is None:
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            waited += 20
+            if api and job:
+                _check(api, job, min(35, 5 + waited // 30), "Retrieving video")
+    stdout, stderr = proc.communicate()
     if proc.returncode != 0 or not dest.exists():
-        tail = (proc.stderr or proc.stdout or "yt-dlp failed").strip()[-2000:]
+        tail = (stderr or stdout or "yt-dlp failed").strip()[-2000:]
         raise RuntimeError(tail)
 
 
@@ -270,7 +280,11 @@ def _index(api: Api, job: dict) -> None:
         src = tmp / "original.mp4"
         _check(api, job, 10, "Preparing")
         get_source(api, job, src)
-        readings = sample_video(str(src), payload["box"], step=1.0)
+        def on_sample(done: float, total: float) -> None:
+            pct = 10 + int(80 * done / max(1.0, total))
+            _check(api, job, pct, "Reading the scoreboard")
+
+        readings = sample_video(str(src), payload["box"], step=1.0, progress=on_sample)
         stable = smooth_readings(readings)
         # Keep the raw samples so a miss can be debugged, but prefer stable rows
         # when both exist. The web stores whatever we return.
@@ -359,10 +373,12 @@ def _resolve_many(api: Api, job: dict, only_id: str | None) -> None:
             if found["status"] in ("ready", "suggested") and found.get("startSec") is not None and found.get("endSec") is not None:
                 raw = tmp / f"{clip['id']}.mp4"
                 thumb = tmp / f"{clip['id']}.jpg"
+                _check(api, job, 10 + int(70 * index / max(1, len(targets))), "Cutting")
                 cut_clip(str(src), str(raw), found["startSec"], found["endSec"])
                 poster_jpeg(str(raw), str(thumb), poster_moment(found["endSec"] - found["startSec"]))
                 raw_key = f"{family}/{game_id}/clips/{clip['id']}/raw.mp4"
                 poster_key = f"{family}/{game_id}/clips/{clip['id']}/poster.jpg"
+                _check(api, job, 10 + int(70 * index / max(1, len(targets))), "Uploading clip")
                 api.upload(str(raw), raw_key, "video/mp4")
                 api.upload(str(thumb), poster_key, "image/jpeg")
                 result["rawKey"] = raw_key
@@ -416,6 +432,7 @@ def _render_clip(api: Api, job: dict) -> None:
         family, game_id, clip_id = job["familyId"], job["gameId"], job["clipId"]
         raw_key = f"{family}/{game_id}/clips/{clip_id}/raw.mp4"
         poster_key = f"{family}/{game_id}/clips/{clip_id}/poster.jpg"
+        _check(api, job, 80, "Uploading clip")
         api.upload(str(raw), raw_key, "video/mp4")
         api.upload(str(thumb), poster_key, "image/jpeg")
         api.complete(job["id"], {"clipId": clip_id, "rawKey": raw_key, "posterKey": poster_key, "thumbKey": poster_key, "startSec": start, "endSec": end})

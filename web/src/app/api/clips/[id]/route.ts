@@ -16,6 +16,7 @@ import { fail, json } from "@/lib/http";
 import { activityKind, activityPlatform } from "@/lib/activity";
 import { recordClipActivity } from "@/lib/clip-activity";
 import { createClipEdit } from "@/lib/edits";
+import { attachClipWork } from "@/lib/clip-work";
 import { toClip } from "@/lib/serializers";
 
 async function load(userIdFamily: string, id: string) {
@@ -31,7 +32,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const clip = await load(user.familyId, id);
   if (!clip) return fail("Clip not found.", 404);
-  return json({ clip: await toClip(clip), posts: clip.posts });
+  const [dto] = await attachClipWork([await toClip(clip)]);
+  return json({ clip: dto, posts: clip.posts });
 }
 
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
