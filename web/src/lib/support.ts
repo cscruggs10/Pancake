@@ -90,7 +90,16 @@ async function notifyOperator(threadId: string, messageId: string, user: User, c
     user: { id: user.id, name: user.name },
     context,
   };
-  return postSignedWebhook(url, secret, payload);
+  const result = await postSignedWebhook(url, secret, payload);
+  if (!result.ok) console.error("support webhook failed", result.status, result.attempts);
+  return result;
+}
+
+/** Chat send must return even when the operator webhook is down. */
+export function notifyOperatorSoon(threadId: string, messageId: string, user: User, context: WebhookBody["context"]) {
+  void notifyOperator(threadId, messageId, user, context).catch((error) => {
+    console.error("support webhook", error);
+  });
 }
 
 export async function threadForUser(user: User) {
@@ -145,7 +154,7 @@ export async function postUserMessage(
   });
   await prisma.supportThread.update({ where: { id: thread.id }, data: { updatedAt: new Date() } });
   const context = await expandContext(user.familyId, ids);
-  await notifyOperator(thread.id, message.id, user, context);
+  notifyOperatorSoon(thread.id, message.id, user, context);
   return { threadId: thread.id, messageId: message.id };
 }
 

@@ -21,7 +21,7 @@ Automatic player tracking is not in v1. `worker/worker/suggested_plays.py` is an
 
 Every signed-in screen has a Pancake bubble. A clip page also has **Get help**, which attaches that clip. Messages are stored per family in `support_threads` and `support_messages`. One family cannot read another's thread.
 
-If `SUPPORT_WEBHOOK_URL` and `SUPPORT_WEBHOOK_SECRET` are set, each user message is POSTed as JSON. The header `X-Pancake-Signature` is the hex HMAC-SHA256 of the raw body, using `SUPPORT_WEBHOOK_SECRET`. Pancake retries three times (immediately, then after 0.4s and 1.2s). If the URL is empty, the message is only stored.
+If `SUPPORT_WEBHOOK_URL` and `SUPPORT_WEBHOOK_SECRET` are set, each user message is POSTed as JSON. The header `X-Pancake-Signature` is the hex HMAC-SHA256 of the raw body, using `SUPPORT_WEBHOOK_SECRET`. Every delivery also sends `X-Pancake-Webhook-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, signed from that same raw body. Pancake retries three times (immediately, then after 0.4s and 1.2s). If the URL is empty, the message is only stored.
 
 The body looks like this:
 

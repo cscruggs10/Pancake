@@ -243,7 +243,12 @@ def _ytdlp(url: str, dest: Path, api: Api | None = None, job: dict | None = None
         text=True,
     )
     waited = 0
+    limit = 30 * 60
     while proc.poll() is None:
+        if waited >= limit:
+            proc.kill()
+            proc.communicate()
+            raise RuntimeError("video download passed its 30 minute deadline")
         try:
             proc.wait(timeout=20)
         except subprocess.TimeoutExpired:

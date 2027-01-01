@@ -16,6 +16,13 @@ export function signPayload(secret: string, rawBody: string) {
   return createHmac("sha256", secret).update(rawBody).digest("hex");
 }
 
+/** Stripe-style header: t=<unix seconds>,v1=<hex HMAC of "<t>.<raw body>">. */
+export function webhookSignatureHeader(secret: string, rawBody: string, unixSeconds: number) {
+  const signed = `${unixSeconds}.${rawBody}`;
+  const v1 = createHmac("sha256", secret).update(signed).digest("hex");
+  return `t=${unixSeconds},v1=${v1}`;
+}
+
 export function shouldSendFallback(messages: SupportNote[], now = Date.now()) {
   const last = messages[messages.length - 1];
   if (!last || last.sender !== "user") return false;
@@ -43,6 +50,7 @@ export async function postSignedWebhook(
   payload: WebhookBody,
   fetchImpl: FetchLike = fetch,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  nowSeconds: () => number = () => Math.floor(Date.now() / 1000),
 ) {
   const raw = JSON.stringify(payload);
   const signature = signPayload(secret, raw);
@@ -50,11 +58,17 @@ export async function postSignedWebhook(
   let lastStatus = 0;
   for (let attempt = 0; attempt < delays.length; attempt++) {
     if (delays[attempt]) await wait(delays[attempt]);
+    const timestamp = nowSeconds();
     try {
       const response = await fetchImpl(url, {
         method: "POST",
-        headers: { "content-type": "application/json", "X-Pancake-Signature": signature },
+        headers: {
+          "content-type": "application/json",
+          "X-Pancake-Signature": signature,
+          "X-Pancake-Webhook-Signature": webhookSignatureHeader(secret, raw, timestamp),
+        },
         body: raw,
+        signal: AbortSignal.timeout(10_000),
       });
       lastStatus = response.status;
       if (response.ok) return { ok: true, attempts: attempt + 1, status: response.status };
